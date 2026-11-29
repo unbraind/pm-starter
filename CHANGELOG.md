@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026.11.29 - 2026-11-29
 
 ### Dependencies
 
-- Bump the codeql-action group with 2 updates
+- Bump the codeql-action group with 2 updates ([#249](https://github.com/unbraind/pm-starter/pull/249))
 
 ## 2026.11.27 - 2026-11-27
 
