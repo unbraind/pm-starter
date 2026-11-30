@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026.11.30 - 2026-11-30
 
 ### Dependencies
 
-- Bump @types/node
+- Bump @types/node from 26.6.6 to 26.6.11 in the dependencies group ([#252](https://github.com/unbraind/pm-starter/pull/252))
 
 ## 2026.11.29 - 2026-11-29
 
