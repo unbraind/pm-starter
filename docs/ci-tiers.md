@@ -18,7 +18,7 @@ executable tracker JavaScript/TypeScript selects the code tier and remains eligi
 | Identity and absolute-home-path history audits | via tests | via tests | yes | npm + Bun |
 | Production audit and pack dry-run | — | yes | — | npm + Bun |
 | SDK-floor evidence | via tests | via tests | yes | npm + Bun |
-| Changelog consistency | — | yes | yes | npm + Bun |
+| Changelog consistency | — | npm + Bun | yes | npm + Bun |
 | Publish attestation verifier | — | yes | — | npm + Bun |
 | Bun graph install and bunx local compiler smoke | — | yes | — | fresh Bun graph; bunx in PR |
 | CodeQL | matching paths | matching paths | filtered | main matching paths; weekly |
@@ -62,6 +62,12 @@ and a project-local host against one captured tarball. It is not called by
 prove local bin resolution and graph installation, not every ephemeral/global
 registry route. Existing CLI installation and read-only receipt tests stay in
 both test depths.
+
+The Node 26 PR job runs the read-only changelog check with Bun after the Bun
+install step. Both npm and Bun check the preamble and versioned sections.
+Unreleased-only changes pass the default check and report `pending_only`.
+Release preparation regenerates the changelog. To verify Unreleased as well,
+run `npm run changelog:check -- --check-pending`.
 
 ## Starter inheritance
 

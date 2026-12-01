@@ -23,12 +23,59 @@ function workflow(path: string): Workflow {
 
 const ci = workflow(".github/workflows/ci.yml");
 
+/** Check the release gate's direct npm stages without running the release gate. */
+function hasChangelogStage(script: string | undefined): boolean {
+  const stages = script?.split("&&").map(stage =>
+    /^npm[ \t]+run[ \t]+([\w:-]+)$/u.exec(stage.trim())?.[1]) ?? [];
+  return stages.every(Boolean) && stages.includes("changelog:check");
+}
+
 test("documentation and tracker changes retain health, privacy and input checks", () => {
   const steps = ci.jobs.test.steps;
-  assert.ok(steps.some(step => step.run?.includes("pm health --strict-exit --require-merge-drivers")));
+  const health = steps.find(step => step.name === "Verify tracked pm project health");
+  assert.ok(health?.run?.split(/\r?\n/u).includes("./node_modules/.bin/pm health --strict-exit --require-merge-drivers"));
   const docs = steps.find(step => step.name === "Check documentation and tracker changes");
   assert.equal(docs?.if, "steps.changes.outputs.code != 'true'");
-  for (const command of ["npm run changelog:check", "test/identity-audit.test.ts", "test/sdk-floor.test.ts"]) assert.ok(docs?.run?.includes(command), command);
+  const commands = docs?.run?.trim().split(/\r?\n/u).map(line => line.trim());
+  assert.ok(commands?.includes("npm run changelog:check"));
+  assert.ok(commands?.includes("node --test test/identity-audit.test.ts test/sdk-floor.test.ts"));
+});
+
+test("the Node 26 code tier checks the changelog through its npm gate and after Bun installation", () => {
+  const steps = ci.jobs.test.steps;
+  const npmGate = steps.find(step => step.run === "npm run release:check");
+  const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  assert.ok(hasChangelogStage(scripts["release:check"]), "release:check must invoke changelog:check");
+  const bunInstall = steps.findIndex(step => step.run === "bun install --no-save");
+  const bunCheck = steps.findIndex(step => step.run === "bun run changelog:check");
+  assert.ok(bunInstall >= 0 && bunCheck > bunInstall);
+  const condition = "steps.changes.outputs.code == 'true' && matrix.node-version == 26";
+  assert.equal(npmGate?.if, condition);
+  assert.equal(steps[bunInstall]?.if, condition);
+  assert.equal(steps[bunCheck]?.if, condition);
+});
+
+test("a missing, lookalike or masked changelog stage cannot satisfy the release gate contract", () => {
+  for (const decoy of [
+    "npm run build",
+    "npm run changelog:check-extra",
+    'echo "text && npm run changelog:check && text"',
+    "# skipped && npm run changelog:check",
+    "npm run changelog:check || true",
+    "npm\nrun changelog:check",
+  ]) {
+    assert.equal(hasChangelogStage(`npm run build && ${decoy} && npm run verify:release-publish-attestation`), false, decoy);
+  }
+});
+
+test("changelog documentation records the default verdict and the strict command", () => {
+  for (const path of ["README.md", "docs/ci-tiers.md"]) {
+    const text = readFileSync(new URL("../" + path, import.meta.url), "utf8").replace(/\s+/gu, " ");
+    assert.ok(text.includes("Unreleased-only changes pass the default check and report `pending_only`."), path);
+    assert.ok(text.includes("`npm run changelog:check -- --check-pending`"), path);
+  }
 });
 
 test("NUL-delimited classifier keeps docs cheap and executable tracker files in the code tier", { skip: process.platform === "win32" && "The workflow classifier runs in Ubuntu Bash" }, t => {
@@ -60,7 +107,7 @@ test("deep defaults to hosted runners and separates full installer graphs", () =
     assert.deepEqual(deep.strategy?.matrix, { "node-version": [22, 26], runtime: ["npm", "bun"] });
     assert.equal(deep["timeout-minutes"], 120);
     const gates = deep.steps.filter(step => step.run === "npm run release:check" || step.run === "bun run release:check");
-    assert.equal(gates.length, 2);
+    assert.deepEqual(gates.map(gate => gate.run).sort(), ["bun run release:check", "npm run release:check"]);
     for (const gate of gates) assert.ok(gate.if?.includes(`matrix.runtime == '${gate.run!.startsWith("npm") ? "npm" : "bun"}'`));
     for (const step of deep.steps) if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/);
   }

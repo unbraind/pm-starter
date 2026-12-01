@@ -147,3 +147,7 @@ jobs:
       - name: Verify Bun can install the package graph
         if: steps.changes.outputs.code == 'true' && matrix.node-version == 26
         run: bun install --no-save
+
+      - name: Check changelog with Bun
+        if: steps.changes.outputs.code == 'true' && matrix.node-version == 26
+        run: bun run changelog:check
