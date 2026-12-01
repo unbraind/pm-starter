@@ -65,8 +65,9 @@ both test depths.
 
 The Node 26 PR job runs the read-only changelog check with Bun after the Bun
 install step. Both npm and Bun check the preamble and versioned sections.
-Unreleased-only changes report `pending_only` until release preparation
-regenerates the changelog.
+Unreleased-only changes pass the default check and report `pending_only`.
+Release preparation regenerates the changelog. To verify Unreleased as well,
+run `npm run changelog:check -- --check-pending`.
 
 ## Starter inheritance
 

@@ -289,9 +289,9 @@ MIT
 This package is release-ready for GitHub, npm, and Bun-compatible installs. CI runs type checking, build, production dependency audit, package packing, Bun install verification, and pm-changelog validation. The daily release workflow publishes only when commits exist after the latest release tag and uses pm-changelog to generate CHANGELOG.md and GitHub release notes.
 
 `npm run changelog:check` and `bun run changelog:check` verify the preamble
-and versioned sections without writing the file. The checker reports
-`pending_only` when only Unreleased differs, as when a dependency squash
-commit adds the PR number to its subject. Release preparation runs
+and versioned sections without writing the file. Unreleased-only changes pass
+the default check and report `pending_only`. This can happen when a dependency
+squash commit adds the PR number to its subject. Release preparation runs
 `changelog:full` before the release gates, so the versioned entry includes
 that PR link. After regenerating locally, run
 `npm run changelog:check -- --check-pending` to verify Unreleased as well.
