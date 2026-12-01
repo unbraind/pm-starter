@@ -31,6 +31,18 @@ test("documentation and tracker changes retain health, privacy and input checks"
   for (const command of ["npm run changelog:check", "test/identity-audit.test.ts", "test/sdk-floor.test.ts"]) assert.ok(docs?.run?.includes(command), command);
 });
 
+test("the Node 26 code tier checks the changelog through its npm gate and after Bun installation", () => {
+  const steps = ci.jobs.test.steps;
+  const npmGate = steps.find(step => step.run === "npm run release:check");
+  const bunInstall = steps.findIndex(step => step.run === "bun install --no-save");
+  const bunCheck = steps.findIndex(step => step.run === "bun run changelog:check");
+  assert.ok(bunInstall >= 0 && bunCheck > bunInstall);
+  const condition = "steps.changes.outputs.code == 'true' && matrix.node-version == 26";
+  assert.equal(npmGate?.if, condition);
+  assert.equal(steps[bunInstall]?.if, condition);
+  assert.equal(steps[bunCheck]?.if, condition);
+});
+
 test("NUL-delimited classifier keeps docs cheap and executable tracker files in the code tier", { skip: process.platform === "win32" && "The workflow classifier runs in Ubuntu Bash" }, t => {
   const root = mkdtempSync(join(tmpdir(), "ci-paths-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

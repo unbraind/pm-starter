@@ -6,8 +6,26 @@ status: open
 priority: 2
 tags[2]: "gh:unbraind/pm-starter#239","github_author:unbraind"
 created_at: "2026-11-26T02:01:39Z"
-updated_at: "2026-11-26T10:57:07.604Z"
+updated_at: "2026-12-01T01:36:33.096Z"
 author: pm-github
+comments[5]{created_at,author,text}:
+  "2026-12-01T01:27:04.358Z",codex-agent,"Investigating the locked PR and squash snapshots, the released pending-only checker, and the npm and Bun release entry points."
+  "2026-12-01T01:27:45.533Z",codex-agent,"Reproduced on the locked #238 squash commit 2eace6727789. The read-only check exited 1 with tracker_changed and a single Unreleased replacement adding the #238 link to the dependency bullet. The #237 link was already stable. Current main carries both links under the published 2026.11.26 section. Plan: use the released 2026.11.27 pending-only check in both lockfiles, keep strict checks for published content, and exercise release preparation and npm/Bun checking."
+  "2026-12-01T01:33:03.590Z",codex-agent,"Behavioral revert proof in a disposable copy with both new test files and the original locked dependencies and CI workflow: the fresh PR control passed. Reverting the checker to 2026.11.20 made the same-tree post-squash check exit 1 with a single added #12 link and removed strict verification via the unsupported --check-pending option. Reverting the workflow removed the Bun check and failed the code-tier contract. Restoring 2026.11.27 lets the historical #238 squash exit 0 with JSON classification pending_only and changed false. The fixture additionally verifies release notes, retained history, and exit 1 for a stale published entry."
+  "2026-12-01T01:33:06.773Z",codex-agent,"The released checker handles the standalone JSON receipt used here. The standalone file check does not emit a TOON receipt. The host extension and SDK are covered by the upstream change. The independent downstream wrappers in pm-ops, pm-slack, pm-gantt-chart and pm-review already have the deduplicated follow-up at https://github.com/unbraind/pm-changelog/issues/385."
+  "2026-12-01T01:36:28.766Z",codex-agent,"Targeted Node tests passed 54/54 across nine named files via the pinned pm test runner. Typecheck, test compilation, canonical pm-ops lint for both changed TypeScript files, and docstring validation passed (14 files, 113 declarations). A fresh frozen Bun graph resolves pm-changelog 2026.11.27. The non-Git smoke case clearly refuses the tag-dependent check. On historical #238 the upgraded default check exits 0 and strict mode exits 1 with the same single-line attribution diff. The published history already includes #237 and #238. Final changelog regeneration and identity checks follow this tracker update."
+files[6]{path,scope}:
+  .github/workflows/ci.yml,project
+  bun.lock,project
+  package-lock.json,project
+  package.json,project
+  test/changelog-squash.test.ts,project
+  test/ci-tiers.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/changelog-squash.test.ts test/ci-tiers.test.ts test/release-workflow.test.ts test/identity-audit.test.ts test/package-metadata.test.ts test/compatibility-floor.test.ts test/sdk-floor.test.ts test/baselines.test.ts test/verify-release-publish-attestation.test.ts,project,codex-agent,"2026-12-01T01:32:33.793Z",local_mutation,fix/changelog-after-squash-merge
+docs[2]{path,scope}:
+  docs/ci-tiers.md,project
+  README.md,project
 github_close_reason: ""
 github_closed_at: ""
 github_created_at: "2026-11-26T02:01:39Z"
