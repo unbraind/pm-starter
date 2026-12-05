@@ -9,6 +9,10 @@
 
 ## 2026.12.3 - 2026-12-03
 
+### Fixed
+
+- A green dependency PR leaves the generated changelog stale after squash merge ([pm-starter-github-a5804d0dfca8-239](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-github-a5804d0dfca8-239.toon))
+
 ### Dependencies
 
 - Bump the pm-toolchain group across 1 directory with 2 updates ([#256](https://github.com/unbraind/pm-starter/pull/256))
