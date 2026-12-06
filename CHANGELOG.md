@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.6 - 2026-12-06
+
+### Dependencies
+
+- Bump actions/setup-node from 7.1.0 to 7.2.0 ([#263](https://github.com/unbraind/pm-starter/pull/263))
+- Bump the pm-github-workflows group with 2 updates ([#262](https://github.com/unbraind/pm-starter/pull/262))
+
 ## 2026.12.5 - 2026-12-05
 
 No changes.
