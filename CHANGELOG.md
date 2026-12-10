@@ -2,6 +2,10 @@
 
 ## 2026.12.8 - 2026-12-08
 
+### Fixed
+
+- Daily Release prepare fails changelog-squash with the current date instead of the version date ([pm-starter-release-check-changelog-date](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-release-check-changelog-date.toon))
+
 ### Dependencies
 
 - Bump unbraind/pm-ops/.github/workflows/daily-release.yml ([#242](https://github.com/unbraind/pm-starter/pull/242))

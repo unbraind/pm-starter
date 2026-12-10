@@ -2,12 +2,17 @@ id: pm-starter-release-check-changelog-date
 title: Daily Release prepare fails changelog-squash with the current date instead of the version date
 description: "Daily Release run 48540268509 failed the dependency-squash fixture: synthetic version 2026.1.2 used heading date 2026-12-10 instead of 2026-01-02. Isolate the fixture from release preparation and preserve its exact changelog assertions."
 type: Issue
-status: open
+status: closed
 priority: 1
 tags[2]: changelog,release
 created_at: "2026-12-10T12:39:45.494Z"
-updated_at: "2026-12-10T12:44:50.075Z"
+updated_at: "2026-12-10T13:27:56.253Z"
+closed_at: "2026-12-10T13:27:56.243Z"
+completed_at: "2026-12-10T13:27:56.243Z"
 author: codex-agent
+resolution: Implemented and merged in #267 (bd71f46).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #267 as bd71f46; checks successful at head 5b311fd: CodeQL, codeql, test (22), test (26)."
 comments[4]{created_at,author,text}:
   "2026-12-10T12:39:52.320Z",codex-agent,"Tracker search found no duplicate. Reproduce the pinned release hook with npm 11.21.0, isolate its manifest rewrite from the job environment and version bump, then prove a fixed and reverted regression."
   "2026-12-10T12:42:35.614Z",codex-agent,"Run 48540268509 reports pm-ops 2026.12.4 at dc317700, Node 22.18.0, npm 11.21.0, and a prepare of the already-current npm version 2026.12.8 with heading day 2026-12-10. Before the pinned hook rewrite, the fixture passed 4/4 with the recreated job environment and version stamp. The earlier prepare (48083737895) passed 233/233 at the same pin. The kill.test.ts output comes from the deliberate SIGKILL fixture in test/coverage-gate.test.ts, whose outer test passes."
@@ -21,4 +26,5 @@ tests[3]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   "bun run release:check",project,codex-agent,"2026-12-10T12:43:41.181Z",local_mutation,fix/release-check-changelog-date
 docs[1]{path,scope,note}:
   CHANGELOG.md,project,Regenerated using the package changelog generator.
+close_reason: "Delivered by #267 \"Isolate the changelog squash fixture from Daily Release date rewrites\" (merged as bd71f46). Checks successful at the PR head 5b311fd: CodeQL, codeql, test (22), test (26)."
 body: ""
