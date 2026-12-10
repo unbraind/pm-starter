@@ -4,17 +4,31 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
 const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
   scripts: Record<string, string>;
 };
+const releaseHooks = ["changelog:full", "changelog:check", "release:notes"] as const;
+const headingOption = /(?<=\s)--date-(?:from-version|fallback(?:\s+|=)\d{4}-\d{2}-\d{2})(?=\s|$)/u;
 const publishedBullet = "- Bump fixture from 1.0.0 to 1.0.1 ([#11](https://github.com/unbraind/pm-starter/pull/11))";
 const pendingBullet = "- Bump fixture from 1.0.1 to 1.0.2";
 const linkedBullet = pendingBullet + " ([#12](https://github.com/unbraind/pm-starter/pull/12))";
 
-test("a dependency squash only changes Unreleased until release preparation", async t => {
+/** Copy the package hooks with the requested heading policy and all other flags intact. */
+function withHeadingOption(source: Record<string, string>, option: string): Record<string, string> {
+  return Object.fromEntries(releaseHooks.map(name => {
+    assert.match(source[name], headingOption, name);
+    return [name, source[name].replace(headingOption, option)];
+  }));
+}
+
+/** Exercise dependency squash and release using a self-contained synthetic version history. */
+async function exerciseDependencySquash(t: TestContext, sourceScripts: Record<string, string>): Promise<void> {
+  // Daily Release can pin the real release's heading before running this test.
+  // The fixture uses a different, untagged version and must derive its own date.
+  const fixtureScripts = withHeadingOption(sourceScripts, "--date-from-version");
   const cwd = mkdtempSync(join(tmpdir(), "starter-changelog-"));
   t.after(() => rmSync(cwd, { force: true, recursive: true }));
   const stepSummary = join(cwd, "step-summary.md");
@@ -70,7 +84,7 @@ test("a dependency squash only changes Unreleased until release preparation", as
   /** Represent a real package dependency version change in Git. */
   function writeManifest(version: string, dependencyVersion: string): void {
     writeFileSync(join(cwd, "package.json"), JSON.stringify({
-      name: "starter-changelog-fixture", version, scripts, devDependencies: { fixture: dependencyVersion },
+      name: "starter-changelog-fixture", version, scripts: fixtureScripts, devDependencies: { fixture: dependencyVersion },
     }));
   }
 
@@ -134,4 +148,12 @@ test("a dependency squash only changes Unreleased until release preparation", as
     writeFileSync(changelog, stale);
     check(1, stale, "tracker_changed");
   });
-});
+}
+
+test("a dependency squash only changes Unreleased until release preparation", t =>
+  exerciseDependencySquash(t, scripts));
+
+test("a dependency squash keeps its version date with Daily Release's rewritten hooks", t =>
+  // The pinned pm-ops prepare hook replaces --date-from-version with this
+  // fallback on re-prepare. pm-starter already passes --include-empty.
+  exerciseDependencySquash(t, withHeadingOption(scripts, "--date-fallback 2026-12-10")));
