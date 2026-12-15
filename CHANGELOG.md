@@ -126,7 +126,7 @@ No changes.
 
 - Bump the pm-toolchain group with 2 updates ([#220](https://github.com/unbraind/pm-starter/pull/220))
 
-## 2026.11.15 - 2026-11-16
+## 2026.11.15 - 2026-11-15
 
 ### Dependencies
 
