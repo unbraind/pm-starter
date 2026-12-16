@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Restore pm-starter published release changelog sections ([pm-starter-utvs](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-utvs.toon))
+
 ## 2026.12.15 - 2026-12-15
 
 No changes.
