@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2026.12.16 - 2026-12-16
 
 ### Other
 
 - Restore pm-starter published release changelog sections ([pm-starter-utvs](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-utvs.toon))
+
+### Dependencies
+
+- Bump the pm-toolchain group with 2 updates ([#280](https://github.com/unbraind/pm-starter/pull/280))
 
 ## 2026.12.15 - 2026-12-15
 
