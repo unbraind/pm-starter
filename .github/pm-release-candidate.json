@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "repository": "unbraind/pm-starter",
-  "baseSha": "b08a482c7d91be68d184db28b1f0d1778a8e5f8c",
-  "version": "2026.12.16",
-  "runId": 49732194232,
+  "baseSha": "a07e625f9b7f6cfe1e6a27149424d0e7c5a6ba4d",
+  "version": "2026.12.17",
+  "runId": 49989525907,
   "runAttempt": 1,
   "configDigest": "19f861084767fcd1b42ece3bc60c873d40cadd652aba909211d2aaf4f1e1ede6"
 }
