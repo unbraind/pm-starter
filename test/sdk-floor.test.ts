@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import test from "node:test";
 import { checkExtensionManifestCompatibility } from "@unbrained/pm-cli/sdk";
-import * as syntax from "typescript/unstable/ast";
-import { API, SignatureKind, SymbolFlags, type Symbol as CompilerSymbol } from "typescript/unstable/sync";
+import * as syntax from "typescript/ast";
+import { API, SignatureKind, SymbolFlags, type Symbol as CompilerSymbol } from "typescript/sync";
 
 /** One published capability required by the package's runtime source. */
 interface Capability {
@@ -47,9 +47,9 @@ function collect(): string[] {
   const compiler = new API({ cwd: root });
   try {
     const config = resolve(root, "tsconfig.json");
-    const snapshot = compiler.updateSnapshot({ openProjects: [config] });
+    const snapshot = compiler.createSnapshot({ openProjects: [config] });
     try {
-      const project = snapshot.getProject(config);
+      const project = snapshot.getConfiguredProject(config);
       assert.ok(project, "the runtime TypeScript project must load");
       const { program, checker } = project;
       const found = new Set<string>();

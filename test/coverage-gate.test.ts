@@ -271,6 +271,7 @@ test("collectSources throws when the target is a non-TS file", () => {
 test("resolveEmitPaths returns outDir and rootDir from a valid tsconfig", () => {
   const dir = createFixture({
     "tsconfig.json": TSCONFIG,
+    "src.ts": "export {};\n",
   }, { needsTsc: true });
   try {
     const result = resolveEmitPaths(dir);
@@ -293,6 +294,7 @@ test("resolveEmitPaths falls back to defaults when tsconfig has no outDir/rootDi
       include: ["*.ts"],
       exclude: ["node_modules", "dist", "test"],
     }),
+    "src.ts": "export {};\n",
   }, { needsTsc: true });
   try {
     const result = resolveEmitPaths(dir);

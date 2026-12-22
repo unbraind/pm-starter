@@ -1,0 +1,35 @@
+id: pm-starter-2i0q
+title: Adopt the stable TypeScript sync and ast import paths for the 7.1 dependency bump
+description: ""
+type: Task
+status: open
+priority: 2
+tags[1]: "gh:unbraind/pm-starter#291"
+created_at: "2026-12-22T09:34:52.108Z"
+updated_at: "2026-12-22T10:02:21.486Z"
+author: pi-glm
+comments[2]{created_at,author,text}:
+  "2026-12-22T09:35:04.954Z",pi-glm,"The dependency-group bump moves typescript to 7.1.2, which drops the unstable/ export paths: test/sdk-floor.test.ts must import from typescript/sync and typescript/ast and use the stable createSnapshot/getConfiguredProject surface. The committed dist sourcemap headers also embed the compiler version, so a fresh 7.1.2 build refreshes ten dist/*.map files. Verified the 7.1.2 exports map exposes ./sync and ./ast and that every used symbol has a stable twin."
+  "2026-12-22T09:52:49.087Z",pi-glm,"Three follow-on failures from the same bump, fixed with the migration: (1) typescript 7.1.2 refuses tsc --showConfig for a config with zero input files (TS18003), so the two resolveEmitPaths fixtures now include a minimal source file; (2) the 7.1.2 install adds ~550 files to the checkout, crossing the pinned host's 10000-entry source-scan cap for extension install from a live directory, so the three consumer CLI tests install the npm pack archive through package install via a new shared test helper; (3) the committed dist sourcemaps embed the compiler version and were rebuilt. Revert proof: with the sdk-floor import migration reverted but the rest kept, the test typecheck fails with TS2307 (typescript/unstable paths no longer resolve under 7.1.2); with the helper reverted to live-directory install the three consumer tests fail with the source-scan refusal; with the fixture source files reverted the two resolveEmitPaths tests fail with TS18003. Restored, all pass."
+files[16]{path,scope}:
+  dist/baselines.d.ts.map,project
+  dist/baselines.js.map,project
+  dist/index.d.ts.map,project
+  dist/index.js.map,project
+  dist/laboratories.d.ts.map,project
+  dist/laboratories.js.map,project
+  dist/paginated-consumer.d.ts.map,project
+  dist/paginated-consumer.js.map,project
+  dist/recipes.d.ts.map,project
+  dist/recipes.js.map,project
+  test/coverage-gate.test.ts,project
+  test/laboratories.test.ts,project
+  test/paginated-consumer.test.ts,project
+  test/recipes.test.ts,project
+  test/sdk-floor.test.ts,project
+  test/support/extension-install.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  "env HOME=$(mktemp -d) GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 npm run release:check",project,1500,pi-glm,"2026-12-22T09:57:43.137Z",local_mutation,dependabot/npm_and_yarn/dependencies-a57df71bf8
+docs[1]{path,scope}:
+  docs/sdk-floor.json,project
+body: ""

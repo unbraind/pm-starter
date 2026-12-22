@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Dependencies
+
+- Bump typescript
+
 ## 2026.12.20 - 2026-12-20
 
 ### Dependencies
