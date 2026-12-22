@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026.12.22 - 2026-12-22
 
 ### Dependencies
 
-- Bump typescript
+- Bump typescript from 7.0.2 to 7.1.2 in the dependencies group ([#291](https://github.com/unbraind/pm-starter/pull/291))
 
 ## 2026.12.20 - 2026-12-20
 
