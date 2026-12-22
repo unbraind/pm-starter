@@ -8,6 +8,7 @@ import test from "node:test";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import extension from "../index.ts";
+import { installPackagedExtension } from "./support/extension-install.ts";
 import {
   createDirectoryLaboratoryAdapter, createSyntheticRemoteLaboratoryAdapter, executeCapabilityLaboratory, runExportLaboratory,
   runCapabilityLaboratory, runLaboratoryCommand,
@@ -126,9 +127,8 @@ test("packaged CLI executes and refuses in a plain tracker with no Git executabl
   const client = new PmClient({ pmRoot, noExtensions: true });
   await client.init("lab", { defaults: true, mergeFence: false, agentGuidance: "skip" });
   await client.create({ title: "CLI probe", type: "Task" });
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const cli = join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const installed = spawnSync(process.execPath, [cli, "--path", pmRoot, "extension", "install", packageRoot], { cwd: scratch, encoding: "utf8" });
+  const cli = join(resolve(import.meta.dirname, ".."), "node_modules/@unbrained/pm-cli/dist/cli.js");
+  const installed = installPackagedExtension(pmRoot);
   assert.equal(installed.status, 0, installed.stderr);
   symlinkSync(process.execPath, join(scratch, "node"));
   const env = { ...process.env, PATH: scratch, GIT_CEILING_DIRECTORIES: dirname(scratch) };

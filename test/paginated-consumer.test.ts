@@ -1,4 +1,5 @@
 import { testDepth } from "./support/depth.ts";
+import { installPackagedExtension } from "./support/extension-install.ts";
 /** Genuine non-git SDK reads, model-based resume proofs and transport fault injection. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -116,6 +117,26 @@ test("native snapshot continuation is consumed unchanged and a changed snapshot 
   assert.equal(rejected.checkpoint?.admitted, first.checkpoint.admitted);
   assert.ok(state.length < changed.length);
   assert.deepEqual((await client.listAllComplete({ includeBody: true })).items, changed);
+});
+
+test("producer reference continuations can omit has_more on both next and terminal pages", async (t) => {
+  const { host } = await tracker(t, 3);
+  const first = success(await consumePaginated(host, { pageSize: 1, maxPages: 1 }));
+  assert.equal(first.stop, "page_limit");
+  assert.ok(first.checkpoint.after);
+
+  const observed: string[] = [];
+  const referenceHost = faultHost(host, (page) => {
+    assert.equal((page.continuation_contract as { metadata?: unknown }).metadata, "reference");
+    delete page.has_more;
+  });
+  const result = success(await consumePaginated(referenceHost, { checkpoint: first.checkpoint, maxPages: 2 }, {
+    onPage(ids) { observed.push(...ids); },
+  }));
+  assert.equal(result.stop, "complete");
+  assert.equal(result.admitted_this_call, 2);
+  assert.deepEqual(observed, ["consumer-001", "consumer-002"]);
+  assert.equal(result.checkpoint.after, null);
 });
 
 test("cancellation at every real read boundary preserves unadmitted cursor and charges actual host cost", async (t) => {
@@ -289,7 +310,7 @@ test("peer snapshot changes at every read/admission boundary refuse or report co
 test("installed CLI outputs compact JSON/TOON and rejects malformed guards without git", async (t) => {
   const { directory, pmRoot } = await tracker(t, 5);
   const root = resolve(import.meta.dirname, ".."); const cli = join(root, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const install = spawnSync(process.execPath, [cli, "--path", pmRoot, "extension", "install", root], { cwd: directory, encoding: "utf8" });
+  const install = installPackagedExtension(pmRoot);
   assert.equal(install.status, 0, install.stderr);
   symlinkSync(process.execPath, join(directory, "node"));
   const childEnv = { ...process.env, PATH: directory, GIT_CEILING_DIRECTORIES: dirname(directory) };
