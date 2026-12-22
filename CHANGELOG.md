@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Other
+
+- Restore paginated-consumer coverage for toolchain PR \#290 ([pm-starter-toolchain-1222](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-toolchain-1222.toon))
+
 ### Dependencies
 
 - Bump typescript from 7.0.2 to 7.1.2 in the dependencies group ([#291](https://github.com/unbraind/pm-starter/pull/291))
