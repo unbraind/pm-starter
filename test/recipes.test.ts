@@ -1,4 +1,5 @@
 import { testDepth } from "./support/depth.ts";
+import { installPackagedExtension } from "./support/extension-install.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -180,7 +181,7 @@ test("packaged JSON and TOON commands recover in a non-git tracker with no git e
   await client.create({ type: "Task", title: "Native CLI recovery" });
   const root = resolve(import.meta.dirname, "..");
   const cli = join(root, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const installed = spawnSync(process.execPath, [cli, "--path", pmRoot, "extension", "install", root], { cwd: directory, encoding: "utf8" });
+  const installed = installPackagedExtension(pmRoot);
   assert.equal(installed.status, 0, installed.stderr);
   symlinkSync(process.execPath, join(directory, "node"));
   const env = { ...process.env, PATH: directory, GIT_CEILING_DIRECTORIES: dirname(directory) };
