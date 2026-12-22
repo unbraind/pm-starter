@@ -2,14 +2,19 @@
 
 ## Unreleased
 
+### Removed
+
+- Remove the unmaintained Bun lock file ([pm-starter-9svd](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-9svd.toon))
+
 ### Other
 
 - Restore paginated-consumer coverage for toolchain PR \#290 ([pm-starter-toolchain-1222](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-toolchain-1222.toon))
 
+## 2026.12.22 - 2026-12-22
+
 ### Dependencies
 
 - Bump typescript from 7.0.2 to 7.1.2 in the dependencies group ([#291](https://github.com/unbraind/pm-starter/pull/291))
-- Bump the pm-toolchain group with 3 updates
 
 ## 2026.12.20 - 2026-12-20
 
