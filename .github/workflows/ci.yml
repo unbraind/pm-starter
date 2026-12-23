@@ -107,6 +107,8 @@ jobs:
       # Docs and tracker data retain the changelog and identity/privacy history audits.
       - name: Check documentation and tracker changes
         if: steps.changes.outputs.code != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           npm run changelog:check
           node --test test/identity-audit.test.ts test/sdk-floor.test.ts
@@ -132,10 +134,14 @@ jobs:
 
       - name: Engines floor tests
         if: steps.changes.outputs.code == 'true' && matrix.node-version == 22
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm test
 
       - name: Quick npm release gate
         if: steps.changes.outputs.code == 'true' && matrix.node-version == 26
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run release:check
 
       # validate-consumer-pack is standalone, not part of release:check.
