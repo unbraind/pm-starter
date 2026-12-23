@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Authenticate CI release lookups and continue merged releases from their tag ([pm-starter-ci-token-continuation](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-ci-token-continuation.toon))
+
 ## 2026.12.23 - 2026-12-23
 
 ### Removed
