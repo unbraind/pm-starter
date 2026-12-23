@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.23 - 2026-12-23
 
 ### Removed
 
@@ -9,6 +9,10 @@
 ### Other
 
 - Restore paginated-consumer coverage for toolchain PR \#290 ([pm-starter-toolchain-1222](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-toolchain-1222.toon))
+
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates ([#290](https://github.com/unbraind/pm-starter/pull/290))
 
 ## 2026.12.22 - 2026-12-22
 
