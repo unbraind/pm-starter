@@ -1,51 +1,25 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
-import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension from "../index.ts";
-import { installPackagedExtension } from "./support/extension-install.ts";
+import { fingerprint } from "../scripts/tracker-fingerprint.ts";
+import { harness, nativeTracker } from "./support/tracker.ts";
+import { installedHost } from "./support/extension-install.ts";
 import {
   createDirectoryLaboratoryAdapter, createSyntheticRemoteLaboratoryAdapter, executeCapabilityLaboratory, runExportLaboratory,
   runCapabilityLaboratory, runLaboratoryCommand,
 } from "../laboratories.ts";
 
-/** Fingerprint durable files, including item bodies and append-only history. */
-function durableFiles(root: string): string {
-  const hashes: string[] = [];
-  for (const entry of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    if (["runtime", "locks", "search", "extensions"].includes(entry.name)) continue;
-    const path = join(root, entry.name);
-    hashes.push(`${entry.name}:${entry.isDirectory() ? durableFiles(path) : createHash("sha256").update(readFileSync(path)).digest("hex")}`);
-  }
-  return hashes.join("\n");
-}
-
 test("both executable capabilities keep certified backend receipts identical without Git", async (t) => {
-  const scratch = mkdtempSync(join(tmpdir(), "starter-labs-"));
-  const oldCeiling = process.env.GIT_CEILING_DIRECTORIES;
-  const oldPath = process.env.PATH;
-  t.after(() => {
-    if (oldCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
-    else process.env.GIT_CEILING_DIRECTORIES = oldCeiling;
-    if (oldPath === undefined) delete process.env.PATH;
-    else process.env.PATH = oldPath;
-    rmSync(scratch, { recursive: true, force: true });
-  });
-  process.env.GIT_CEILING_DIRECTORIES = dirname(scratch);
-  const pmRoot = join(scratch, ".agents/pm");
-  const client = new PmClient({ pmRoot, noExtensions: true, author: "lab-test" });
-  await client.init("lab", { defaults: true, mergeFence: false, agentGuidance: "skip" });
+  const { directory: scratch, pmRoot, client } = await nativeTracker(t, "lab", "lab");
   await client.create({ title: "First", type: "Task" });
   await client.create({ title: "Second", type: "Task" });
   await client.create({ title: "Third", type: "Feature", status: "closed", closeReason: "Terminal read coverage" });
   // Empty PATH is a stronger no-Git check than a fake git executable.
   process.env.PATH = scratch;
-  const before = durableFiles(pmRoot);
+  const before = fingerprint(pmRoot);
   for (const capability of ["commands", "importers"] as const) {
     const result = await runCapabilityLaboratory(client, capability);
     assert.equal(result.identical, true);
@@ -71,10 +45,10 @@ test("both executable capabilities keep certified backend receipts identical wit
   assert.equal(reads, 0);
   assert.ok((await executeCapabilityLaboratory(monitored, "commands")).ok);
   assert.equal(reads, 1);
-  assert.equal(durableFiles(pmRoot), before);
+  assert.equal(fingerprint(pmRoot), before);
 
   const sdk = createExtensionCommandSdk(pmRoot, client);
-  const ext = await createExtensionTestHarness(extension, { capabilities: ["commands", "renderers", "hooks", "schema", "importers", "search", "parser", "preflight", "services"] });
+  const ext = await harness();
   for (const command of ["starter lab", "starter-lab export"]) {
     const preflight = await ext.runPreflightOverride({
       command, args: [], options: {}, global: {}, pm_root: pmRoot,
@@ -127,28 +101,24 @@ test("packaged CLI executes and refuses in a plain tracker with no Git executabl
   const client = new PmClient({ pmRoot, noExtensions: true });
   await client.init("lab", { defaults: true, mergeFence: false, agentGuidance: "skip" });
   await client.create({ title: "CLI probe", type: "Task" });
-  const cli = join(resolve(import.meta.dirname, ".."), "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const installed = installPackagedExtension(pmRoot);
-  assert.equal(installed.status, 0, installed.stderr);
-  symlinkSync(process.execPath, join(scratch, "node"));
-  const env = { ...process.env, PATH: scratch, GIT_CEILING_DIRECTORIES: dirname(scratch) };
-  const before = durableFiles(pmRoot);
+  const pm = installedHost(scratch, pmRoot);
+  const before = fingerprint(pmRoot);
   for (const capability of ["commands", "importers"]) {
-    const result = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "lab", "--capability", capability, "--json"], { cwd: scratch, env, encoding: "utf8" });
+    const result = pm("starter", "lab", "--capability", capability, "--json");
     assert.equal(result.status, 0, result.stderr);
     const receipt = JSON.parse(result.stdout) as { identical: boolean };
     assert.equal(receipt.identical, true);
     assert.ok(Buffer.byteLength(result.stdout) < 2400);
   }
-  const exported = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter-lab", "export", "--json"], { cwd: scratch, env, encoding: "utf8" });
+  const exported = pm("starter-lab", "export", "--json");
   assert.equal(exported.status, 0, exported.stderr);
   assert.match(exported.stdout, /exported_bytes/);
-  const toon = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "lab"], { cwd: scratch, env, encoding: "utf8" });
+  const toon = pm("starter", "lab");
   assert.equal(toon.status, 0, toon.stderr);
   assert.match(toon.stdout, /identical: true/);
-  const refused = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "lab", "--operation", "mutate", "--json"], { cwd: scratch, env, encoding: "utf8" });
+  const refused = pm("starter", "lab", "--operation", "mutate", "--json");
   assert.equal(refused.status, 1, refused.stderr);
   assert.match(refused.stdout, /unsupported_capability/);
   assert.match(refused.stdout, /remediation/);
-  assert.equal(durableFiles(pmRoot), before);
+  assert.equal(fingerprint(pmRoot), before);
 });

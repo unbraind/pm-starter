@@ -139,23 +139,25 @@ test("an installer killed by a signal fails the install instead of reporting suc
 });
 
 
-test("a pm-ops directory without package.json fails instead of skipping", () => {
-  const directory = checkout("broken-package", "absent");
-  mkdirSync(join(directory, "node_modules", "pm-ops"), { recursive: true });
+/** A broken installation must fail with the resolution error and never count as "not installed". */
+function assertUnresolved(directory: string): void {
   const result = prepare(directory, hostPath);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /MODULE_NOT_FOUND/);
   assert.doesNotMatch(result.stderr, /skipping merge-driver install/);
+}
+
+test("a pm-ops directory without package.json fails instead of skipping", () => {
+  const directory = checkout("broken-package", "absent");
+  mkdirSync(join(directory, "node_modules", "pm-ops"), { recursive: true });
+  assertUnresolved(directory);
 });
 
 test("a dangling pm-ops link fails instead of skipping", () => {
   const directory = checkout("dangling-package", "absent");
   mkdirSync(join(directory, "node_modules"));
   symlinkSync(join(directory, "missing-package"), join(directory, "node_modules", "pm-ops"), process.platform === "win32" ? "junction" : "dir");
-  const result = prepare(directory, hostPath);
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /MODULE_NOT_FOUND/);
-  assert.doesNotMatch(result.stderr, /skipping merge-driver install/);
+  assertUnresolved(directory);
 });
 
 test("an inconclusive lookup preserves the original installer resolution failure", () => {

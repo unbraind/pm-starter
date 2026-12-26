@@ -1,45 +1,47 @@
 import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import { PmClient, createExtensionCommandSdk, readSettings, resolveRuntimeStatusRegistry, serializeItemDocument, getItemPath } from "@unbrained/pm-cli/sdk";
-import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import { writePaginationFaultExtension } from "./pagination-fault-fixture.ts";
 import extension from "../index.ts";
+import { fingerprint } from "../scripts/tracker-fingerprint.ts";
+import { harness, nativeTracker } from "./support/tracker.ts";
 import {
   assertTaskCostReport, budgetWorsened, bytesDiv4Estimate, ceilBytesDiv4, ceilRational, corpusDigest, exactMedian, exactRational,
   indexStatusRoles, orientationAnswer, parseSchemaListStatuses, parseTaskCostDeclaration, parseTaskCostRequest, rationalCompare,
   resolveStatusId, taskCostRuntime, taskCostRequestFromOptions, resumeAnswer, targetedAnswer, formatRational, runTaskCostBaselines, runTaskCostCommand, subtractRationals, syntheticRemoteClient, TASK_COST_DECLARATION_SCHEMA,
   type TaskCostHost, type TaskCostSuccess,
 } from "../baselines.ts";
-/** Fingerprint authoritative tracker bytes and ignore host caches. */
-function fingerprint(root: string): string {
-  return readdirSync(root, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))
-    .filter((entry) => !["runtime", "locks", "search", "extensions"].includes(entry.name))
-    .map((entry) => `${entry.name}:${entry.isDirectory() ? fingerprint(join(root, entry.name)) : createHash("sha256").update(readFileSync(join(root, entry.name))).digest("hex")}`).join("\n");
-}
-
 /** Non-git tracker. Git cannot see an enclosing repository. */
 async function tracker(t: TestContext, prefix = "baseline") {
-  const directory = mkdtempSync(join(tmpdir(), "starter-baseline-"));
-  const savedPath = process.env.PATH;
-  const savedCeiling = process.env.GIT_CEILING_DIRECTORIES;
-  process.env.GIT_CEILING_DIRECTORIES = dirname(directory);
-  t.after(() => {
-    if (savedPath === undefined) delete process.env.PATH; else process.env.PATH = savedPath;
-    if (savedCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = savedCeiling;
-    rmSync(directory, { recursive: true, force: true });
-  });
-  const pmRoot = join(directory, ".agents/pm");
-  const client = new PmClient({ pmRoot, noExtensions: true, author: "baseline-test" });
-  await client.init(prefix, { defaults: true, mergeFence: false, agentGuidance: "skip" });
+  const { directory, pmRoot, client } = await nativeTracker(t, "baseline", prefix);
   const sdk = createExtensionCommandSdk(pmRoot, client, "baseline-test");
   const host: TaskCostHost = { client, isItemNotFoundError: (error) => sdk.isItemNotFoundError(error) };
   return { directory, pmRoot, client, sdk, host };
+}
+
+/** Create the two unscoped items that the pagination checks certify. */
+async function createTwoItems(client: PmClient): Promise<void> {
+  for (const id of ["first", "second"]) await client.create({ id, title: id, type: "Task", author: "baseline-test", unset: ["parent", "assignee", "sprint", "release"] });
+}
+
+/** Copy the package files a consumer gets, next to the host CLI that installs them. */
+function packedCopy(directory: string): { cli: string; packed: string } {
+  const packageRoot = resolve(import.meta.dirname, "..");
+  const cli = join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js");
+  const packed = join(directory, "package");
+  mkdirSync(packed);
+  for (const entry of ["dist", "manifest.json", "package.json", "README.md", "docs"]) cpSync(join(packageRoot, entry), join(packed, entry), { recursive: true });
+  return { cli, packed };
+}
+
+/** Empty the second context answer, as if the tracker had changed between two measurements. */
+function secondContextEmpty(): (method: string, value: unknown) => unknown {
+  let contexts = 0;
+  return (method, value) => method === "context" && ++contexts === 2 ? { ...value as object, high_level: [], low_level: [], blocked_fallback: [] } : value;
 }
 
 test("exact rationals decide inclusive boundaries that a binary float can miss", () => {
@@ -109,7 +111,7 @@ test("orientation, targeted-read and resume agree across runtimes and a full lis
   assert.equal(probed.probe?.injected, "listAllComplete");
   assert.ok(probed.scenarios[0] && !probed.scenarios[0].tools.includes("listAllComplete"));
   assert.equal(fingerprint(pmRoot), before);
-  const ext = await createExtensionTestHarness(extension, { capabilities: ["commands", "renderers", "hooks", "schema", "importers", "search", "parser", "preflight", "services"] });
+  const ext = await harness();
   const command = await ext.runCommand({ command: "starter baseline", options: { mode: "declare", scenario: "targeted-read", "corpus-id": "example", repeats: "1" }, pmRoot, sdk });
   assert.equal(command.exitCode, undefined);
   assert.equal((command.result as { ok?: boolean }).ok, true);
@@ -263,17 +265,9 @@ test("native refusal boundaries never return a success for malformed read contra
   }
   const wrongGet = await runTaskCostBaselines({ client: intercept(client, (method, value) => method === "get" ? {} : value) }, { ...options, scenario: "targeted-read", target_id: "item-a" });
   assert.ok(!wrongGet.ok && wrongGet.code === "item_not_found");
-  let contexts = 0;
-  const changed = await runTaskCostBaselines({ client: intercept(client, (method, value) => {
-    if (method === "context" && ++contexts === 2) return { ...value as object, high_level: [], low_level: [], blocked_fallback: [] };
-    return value;
-  }) }, options);
+  const changed = await runTaskCostBaselines({ client: intercept(client, secondContextEmpty()) }, options);
   assert.ok(!changed.ok && changed.code === "runtime_answer_mismatch");
-  contexts = 0;
-  const repeatChanged = await runTaskCostBaselines({ client: intercept(client, (method, value) => {
-    if (method === "context" && ++contexts === 2) return { ...value as object, high_level: [], low_level: [], blocked_fallback: [] };
-    return value;
-  }) }, { ...options, repeats: 2 });
+  const repeatChanged = await runTaskCostBaselines({ client: intercept(client, secondContextEmpty()) }, { ...options, repeats: 2 });
   assert.ok(!repeatChanged.ok && repeatChanged.code === "runtime_answer_mismatch");
   const declarationRun = await runTaskCostBaselines(host, { ...options, scenario: "targeted-read", target_id: "item-a" });
   assert.ok(declarationRun.ok);
@@ -370,17 +364,18 @@ test("native pagination uses compact continuation envelopes and refuses a bounde
   const { client, pmRoot, host } = await tracker(t);
   const seed = await client.create({ id: "seed", title: "Native fixture producer", type: "Task", unset: ["parent", "assignee", "sprint", "release"] });
   // SDK-produced serialization; the real reader, sorter, cursor and projections remain in use.
-  for (let number = 0; number < 51; number++) {
-    const id = `baseline-row-${String(number).padStart(3, "0")}`;
-    writeFileSync(getItemPath(pmRoot, "Task", id), serializeItemDocument({ metadata: { ...seed.item, id }, body: "" }));
-  }
+  /** Write copies of the seed directly, because creating 400 items through the SDK is slow. */
+  const addRows = (from: number, to: number) => {
+    for (let number = from; number < to; number++) {
+      const id = `baseline-row-${String(number).padStart(3, "0")}`;
+      writeFileSync(getItemPath(pmRoot, "Task", id), serializeItemDocument({ metadata: { ...seed.item, id }, body: "" }));
+    }
+  };
+  addRows(0, 51);
   const small = await runTaskCostBaselines(host, { mode: "declare", scenario: "resume", corpus_id: "pages", repeats: 1 });
   assert.ok(small.ok, JSON.stringify(small));
   assert.match(small.scenarios[0]!.answer, /pages=2,rows=52,duplicates=0/);
-  for (let number = 51; number < 401; number++) {
-    const id = `baseline-row-${String(number).padStart(3, "0")}`;
-    writeFileSync(getItemPath(pmRoot, "Task", id), serializeItemDocument({ metadata: { ...seed.item, id }, body: "" }));
-  }
+  addRows(51, 401);
   const large = await runTaskCostBaselines(host, { mode: "declare", scenario: "resume", corpus_id: "pages", repeats: 1 });
   assert.ok(!large.ok && large.code === "resume_contract_unavailable");
 });
@@ -433,11 +428,7 @@ test("budget and corpus races fail truthfully while all read-only boundaries ret
 test("shipped CLI formats compact JSON and TOON, replays declarations, and refuses without Git", async (t) => {
   const { directory, pmRoot, client } = await tracker(t);
   await client.create({ id: "item-a", title: "CLI anchor", type: "Task", unset: ["parent", "assignee", "sprint", "release"] });
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const cli = join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const packed = join(directory, "package");
-  mkdirSync(packed);
-  for (const entry of ["dist", "manifest.json", "package.json", "README.md", "docs"]) cpSync(join(packageRoot, entry), join(packed, entry), { recursive: true });
+  const { cli, packed } = packedCopy(directory);
   const installed = spawnSync(process.execPath, [cli, "--path", pmRoot, "extension", "install", packed], { cwd: directory, encoding: "utf8" });
   assert.equal(installed.status, 0, installed.stderr);
   symlinkSync(process.execPath, join(directory, "node"));
@@ -491,7 +482,7 @@ function assertResumeRefusal(value: Awaited<ReturnType<typeof runTaskCostBaselin
 
 test("resume completion is consistent with flags, cursors and the independently certified set in every execution path", async (t) => {
   const { client, host, pmRoot } = await tracker(t);
-  for (const id of ["first", "second"]) await client.create({ id, title: id, type: "Task", author: "baseline-test", unset: ["parent", "assignee", "sprint", "release"] });
+  await createTwoItems(client);
   const reference = await client.listAllComplete();
   assert.equal(reference.items.length, 2);
   const before = fingerprint(pmRoot);
@@ -593,12 +584,8 @@ test("resume validates optional receipts, exact row coverage and cursor cycles w
 
 test("CLI JSON and TOON refuse contradictory and short pages for declare, run and probe without Git", async (t) => {
   const { directory, pmRoot, client } = await tracker(t);
-  for (const id of ["first", "second"]) await client.create({ id, title: id, type: "Task", author: "baseline-test", unset: ["parent", "assignee", "sprint", "release"] });
-  const packageRoot = resolve(import.meta.dirname, "..");
-  const cli = join(packageRoot, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const packed = join(directory, "package");
-  mkdirSync(packed);
-  for (const entry of ["dist", "manifest.json", "package.json", "README.md", "docs"]) cpSync(join(packageRoot, entry), join(packed, entry), { recursive: true });
+  await createTwoItems(client);
+  const { cli, packed } = packedCopy(directory);
   const diagnostic = join(directory, "diagnostic");
   writePaginationFaultExtension(diagnostic, join(packed, "dist/baselines.js"));
   const installed = spawnSync(process.execPath, [cli, "--path", pmRoot, "extension", "install", diagnostic], { cwd: directory, encoding: "utf8" });
@@ -627,7 +614,7 @@ test("CLI JSON and TOON refuse contradictory and short pages for declare, run an
 
 test("two-item certified corpus refuses the reviewed one-row terminal contradiction", async (t) => {
   const { client, host, pmRoot } = await tracker(t);
-  for (const id of ["first", "second"]) await client.create({ id, title: id, type: "Task", author: "baseline-test", unset: ["parent", "assignee", "sprint", "release"] });
+  await createTwoItems(client);
   const before = fingerprint(pmRoot);
   const paged = nativePager(client, 1, (page) => ({ ...page, has_more: true, next_cursor: null }));
   const result = await runTaskCostBaselines({ ...host, client: paged.client }, { mode: "declare", scenario: "resume", corpus_id: "review-repro", repeats: 1 });

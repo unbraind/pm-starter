@@ -1,21 +1,12 @@
 /** Compare the origin/main build and this build on immutable public tracker copies. */
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import type { ExtensionModule } from "@unbrained/pm-cli/sdk/authoring";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import extension, { readPmItems, type PmReadOutcome } from "../index.ts";
-
-/** Compare durable state while permitting derived SDK caches in each copy. */
-function fingerprint(root: string): string {
-  return readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-    .filter((entry) => !["runtime", "locks", "search", "extensions"].includes(entry.name))
-    .map((entry) => `${entry.name}:${entry.isDirectory() ? fingerprint(join(root, entry.name))
-      : createHash("sha256").update(readFileSync(join(root, entry.name))).digest("hex")}`).join("\n");
-}
+import { fingerprint } from "./tracker-fingerprint.ts";
 
 /** Run the same demo and exporter through real host dispatch, capturing printed JSON. */
 async function outputs(module: ExtensionModule, pmRoot: string) {

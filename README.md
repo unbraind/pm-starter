@@ -213,6 +213,10 @@ npm run build
 pm install ./my-extension --project
 ```
 
+A copy also gets the quality gates of the template. `npm run lint` refuses explicit `any`, dynamic
+imports and TypeScript syntax that Node cannot erase. `npm run duplication` refuses copied code, and
+`npm run docstring` refuses undocumented declarations. All three are part of `npm run release:check`.
+
 ## Recommended extension tests
 
 Use `createExtensionTestHarness` from `@unbrained/pm-cli/sdk/testing` for positive

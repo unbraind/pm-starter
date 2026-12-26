@@ -217,6 +217,18 @@ function pmJsonMaxBuffer(): number {
 }
 
 /**
+ * Run `pm` and keep the first line of its stderr, so that a failure can name the reason.
+ *
+ * @param args - Arguments for `pm`.
+ * @returns The result, and the reason as a suffix for an error message or an empty string.
+ */
+function runPm(args: readonly string[]) {
+  const result = spawnSync("pm", args, { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
+  const stderr = result.stderr?.trim() || "";
+  return { result, detail: stderr ? `: ${stderr.split("\n")[0]}` : "" };
+}
+
+/**
  * The outcome of a workspace read: either the rows, or the reason there are none.
  *
  * A bare `Array` return cannot express this. `[]` is also the correct answer for
@@ -553,10 +565,8 @@ function setupCommands(api: ExtensionApi): void {
       const depth = optionString(ctx.options, "depth");
       const pmArgs = ["--path", ctx.pm_root, "context", "--json"];
       if (depth) pmArgs.push("--depth", depth);
-      const result = spawnSync("pm", pmArgs, { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
+      const { result, detail } = runPm(pmArgs);
       if (result.status !== 0) {
-        const stderr = result.stderr?.trim() || "";
-        const detail = stderr ? `: ${stderr.split("\n")[0]}` : "";
         throw new CommandError(
           `pm starter context: \`pm context\` failed${detail}. ` +
             "Run `pm init` to initialize the workspace.",
@@ -634,10 +644,8 @@ function setupCommands(api: ExtensionApi): void {
       const pmArgs = ["--path", ctx.pm_root, "search", "--json"];
       if (mode) pmArgs.push("--mode", mode);
       pmArgs.push("--", ...keywords);
-      const result = spawnSync("pm", pmArgs, { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
+      const { result, detail } = runPm(pmArgs);
       if (result.status !== 0) {
-        const stderr = result.stderr?.trim() || "";
-        const detail = stderr ? `: ${stderr.split("\n")[0]}` : "";
         throw new CommandError(
           `pm starter search: \`pm search\` failed${detail}.`,
           EXIT_CODE.GENERIC_FAILURE,

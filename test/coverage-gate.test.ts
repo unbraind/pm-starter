@@ -327,128 +327,57 @@ test("resolveEmitPaths throws when npx is not on PATH (ENOENT)", () => {
   }
 });
 
-test("resolveEmitPaths throws when npx exits nonzero, surfacing its stderr", { skip: process.platform === "win32" ? "fake npx is a #!/bin/sh script; shebang is not honoured under cmd.exe" : false }, () => {
+/** The fake npx below is a shell script, and cmd.exe does not honour its shebang. */
+const posixNpx = { skip: process.platform === "win32" ? "fake npx is a #!/bin/sh script; shebang is not honoured under cmd.exe" : false };
+
+/** Resolve the emit paths of a fixture while `npx` is a script, and check the refusal. */
+function assertEmitRefusal(script: string, ...reasons: RegExp[]): void {
   const fakeBin = mkdtempSync(join(tmpdir(), "cov-gate-fake-bin-"));
   const fakeNpx = join(fakeBin, "npx");
-  writeFileSync(fakeNpx, "#!/bin/sh\necho 'tsc not found' >&2\nexit 1\n");
+  writeFileSync(fakeNpx, `#!/bin/sh\n${script}\n`);
   chmodSync(fakeNpx, 0o755);
-  const dir = createFixture({
-    "tsconfig.json": TSCONFIG,
-  }, { needsTsc: true });
+  const dir = createFixture({ "tsconfig.json": TSCONFIG }, { needsTsc: true });
+  const savedPath = process.env.PATH;
+  process.env.PATH = [fakeBin, savedPath ?? ""].filter(Boolean).join(delimiter);
   try {
-    const savedPath = process.env.PATH;
-    process.env.PATH = [fakeBin, savedPath ?? ""].filter(Boolean).join(delimiter);
-    try {
-      assert.throws(
-        () => resolveEmitPaths(dir),
-        (err: Error) => {
-          assert.ok(/could not resolve the effective tsconfig/.test(err.message), err.message);
-          assert.ok(/tsc not found/.test(err.message), `should include npx stderr: ${err.message}`);
-          return true;
-        },
-      );
-    } finally {
-      process.env.PATH = savedPath;
-    }
+    assert.throws(() => resolveEmitPaths(dir), (err: Error) => {
+      for (const reason of reasons) assert.match(err.message, reason, script);
+      return true;
+    }, script);
   } finally {
+    process.env.PATH = savedPath;
     rmSync(dir, { recursive: true, force: true });
     rmSync(fakeBin, { recursive: true, force: true });
   }
+}
+
+test("resolveEmitPaths throws when npx exits nonzero, surfacing its stderr", posixNpx, () => {
+  assertEmitRefusal("echo 'tsc not found' >&2\nexit 1", /could not resolve the effective tsconfig/, /tsc not found/);
 });
 
-test("resolveEmitPaths throws the gate message when npx exits 0 with empty stdout", { skip: process.platform === "win32" ? "fake npx is a #!/bin/sh script; shebang is not honoured under cmd.exe" : false }, () => {
-  const fakeBin = mkdtempSync(join(tmpdir(), "cov-gate-fake-bin-"));
-  const fakeNpx = join(fakeBin, "npx");
-  // Exits 0 but writes nothing to stdout — JSON.parse would throw a bare
-  // SyntaxError on the empty string; the gate must fail with its own message.
-  writeFileSync(fakeNpx, "#!/bin/sh\nexit 0\n");
-  chmodSync(fakeNpx, 0o755);
-  const dir = createFixture({
-    "tsconfig.json": TSCONFIG,
-  }, { needsTsc: true });
-  try {
-    const savedPath = process.env.PATH;
-    process.env.PATH = [fakeBin, savedPath ?? ""].filter(Boolean).join(delimiter);
-    try {
-      assert.throws(
-        () => resolveEmitPaths(dir),
-        (err: Error) => {
-          assert.ok(/^coverage-gate:/.test(err.message), `should be a gate diagnostic, not a bare SyntaxError: ${err.message}`);
-          assert.ok(/produced no output/.test(err.message), `should name the empty-stdout failure: ${err.message}`);
-          return true;
-        },
-      );
-    } finally {
-      process.env.PATH = savedPath;
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(fakeBin, { recursive: true, force: true });
-  }
+test("resolveEmitPaths throws the gate message when npx exits 0 with empty stdout", posixNpx, () => {
+  // JSON.parse would throw a bare SyntaxError on the empty string; the gate must fail with its own message.
+  assertEmitRefusal("exit 0", /^coverage-gate:/, /produced no output/);
 });
 
-test("resolveEmitPaths throws the gate message when npx exits 0 with non-JSON stdout", { skip: process.platform === "win32" ? "fake npx is a #!/bin/sh script; shebang is not honoured under cmd.exe" : false }, () => {
-  const fakeBin = mkdtempSync(join(tmpdir(), "cov-gate-fake-bin-"));
-  const fakeNpx = join(fakeBin, "npx");
-  // Exits 0 but writes a banner to stdout rather than JSON — JSON.parse would
-  // throw a bare SyntaxError; the gate must fail with its own message instead.
-  writeFileSync(fakeNpx, "#!/bin/sh\necho 'npx notice: installing tsc'\nexit 0\n");
-  chmodSync(fakeNpx, 0o755);
-  const dir = createFixture({
-    "tsconfig.json": TSCONFIG,
-  }, { needsTsc: true });
-  try {
-    const savedPath = process.env.PATH;
-    process.env.PATH = [fakeBin, savedPath ?? ""].filter(Boolean).join(delimiter);
-    try {
-      assert.throws(
-        () => resolveEmitPaths(dir),
-        (err: Error) => {
-          assert.ok(/^coverage-gate:/.test(err.message), `should be a gate diagnostic, not a bare SyntaxError: ${err.message}`);
-          assert.ok(/not valid JSON/.test(err.message), `should name the non-JSON failure: ${err.message}`);
-          return true;
-        },
-      );
-    } finally {
-      process.env.PATH = savedPath;
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(fakeBin, { recursive: true, force: true });
-  }
+test("resolveEmitPaths throws the gate message when npx exits 0 with non-JSON stdout", posixNpx, () => {
+  // A banner instead of JSON must not surface as a bare SyntaxError either.
+  assertEmitRefusal("echo 'npx notice: installing tsc'\nexit 0", /^coverage-gate:/, /not valid JSON/);
 });
 
-test("resolveEmitPaths rejects JSON values that are not tsconfig objects", { skip: process.platform === "win32" ? "fake npx is a #!/bin/sh script; shebang is not honoured under cmd.exe" : false }, () => {
-  for (const json of ["null", "true", '"tsconfig"', "[]"]) {
-    const fakeBin = mkdtempSync(join(tmpdir(), "cov-gate-fake-bin-"));
-    const fakeNpx = join(fakeBin, "npx");
-    writeFileSync(fakeNpx, `#!/bin/sh\nprintf '%s\\n' '${json}'\n`);
-    chmodSync(fakeNpx, 0o755);
-    const dir = createFixture({
-      "tsconfig.json": TSCONFIG,
-    }, { needsTsc: true });
-    try {
-      const savedPath = process.env.PATH;
-      process.env.PATH = [fakeBin, savedPath ?? ""].filter(Boolean).join(delimiter);
-      try {
-        assert.throws(
-          () => resolveEmitPaths(dir),
-          (err: Error) => {
-            assert.match(err.message, /^coverage-gate:/);
-            assert.match(err.message, /not a tsconfig object/);
-            return true;
-          },
-          `JSON value ${json} must be rejected`,
-        );
-      } finally {
-        process.env.PATH = savedPath;
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fakeBin, { recursive: true, force: true });
-    }
-  }
+test("resolveEmitPaths rejects JSON values that are not tsconfig objects", posixNpx, () => {
+  for (const json of ["null", "true", '"tsconfig"', "[]"]) assertEmitRefusal(`printf '%s\\n' '${json}'`, /^coverage-gate:/, /not a tsconfig object/);
 });
+
+/** A package with one source, one test and full thresholds; single fields and files can be replaced. */
+function gateFixture(gate: Record<string, unknown> = {}, files: Record<string, string> = {}, options?: Parameters<typeof createFixture>[1]): string {
+  return createFixture({
+    "package.json": packageJson({ sources: ["src.ts"], tests: ["test/src.test.ts"], thresholds: { lines: 100, branches: 100, functions: 100 }, ...gate }),
+    "src.ts": FULL_SOURCE,
+    "test/src.test.ts": FULL_TEST,
+    ...files,
+  }, options);
+}
 
 // ---------------------------------------------------------------------------
 // runGate — direct in-process tests (process.exit mocked)
@@ -504,15 +433,7 @@ test("no coverageGate block in package.json exits with an error", () => {
 });
 
 test("a sources entry that does not exist exits with an error", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["nonexistent.ts"],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-    }),
-    "src.ts": FULL_SOURCE,
-    "test/src.test.ts": FULL_TEST,
-  });
+  const dir = gateFixture({ sources: ["nonexistent.ts"] });
   try {
     const result = callRunGate(dir);
     assert.equal(result.exitCode, 1);
@@ -607,17 +528,9 @@ test("an ignore entry that emits runtime code exits with an error", () => {
 });
 
 test("an ignore entry that is type-only passes the gate", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["."],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-      ignore: ["types.ts"],
-    }),
-    "src.ts": FULL_SOURCE,
+  const dir = gateFixture({ sources: ["."], ignore: ["types.ts"] }, {
     "types.ts": "/** A type-only module. */\nexport type MyType = string | number;\n",
     "tsconfig.json": TSCONFIG,
-    "test/src.test.ts": FULL_TEST,
   }, { needsTsc: true });
   try {
     buildFixture(dir);
@@ -629,17 +542,9 @@ test("an ignore entry that is type-only passes the gate", () => {
 });
 
 test("an ignore entry with no compiled output exits with an error", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["."],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-      ignore: ["types.ts"],
-    }),
-    "src.ts": FULL_SOURCE,
+  const dir = gateFixture({ sources: ["."], ignore: ["types.ts"] }, {
     "types.ts": "export type MyType = string;\n",
     "tsconfig.json": TSCONFIG,
-    "test/src.test.ts": FULL_TEST,
   }, { needsTsc: true });
   try {
     // Deliberately do NOT build — the compiled output does not exist.
@@ -652,16 +557,7 @@ test("an ignore entry with no compiled output exits with an error", () => {
 });
 
 test("resolveEmitPaths failure inside runGate (npx not on PATH) exits with an error", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["src.ts"],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-      ignore: ["src.ts"],
-    }),
-    "src.ts": FULL_SOURCE,
-    "test/src.test.ts": FULL_TEST,
-  });
+  const dir = gateFixture({ ignore: ["src.ts"] });
   const emptyBin = mkdtempSync(join(tmpdir(), "cov-gate-empty-bin-"));
   try {
     const result = callRunGate(dir, { PATH: emptyBin });
@@ -740,15 +636,7 @@ test("a test runner killed by a signal exits with code 1 via the ?? fallback", (
 });
 
 test("a test runner that fails to start (status null) exits with code 1 via the ?? fallback", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["src.ts"],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-    }),
-    "src.ts": FULL_SOURCE,
-    "test/src.test.ts": FULL_TEST,
-  });
+  const dir = gateFixture();
   try {
     // Point process.execPath at a nonexistent binary so spawnSync returns
     // { status: null, error: ENOENT }. This exercises the `?? 1` fallback
@@ -767,13 +655,7 @@ test("a test runner that fails to start (status null) exits with code 1 via the 
 });
 
 test("no lcov report written after a successful test run exits with an error", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["src.ts"],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-    }),
-    "src.ts": FULL_SOURCE,
+  const dir = gateFixture({}, {
     "test/src.test.ts": `
       import { rmSync } from "node:fs";
       import test from "node:test";
@@ -824,15 +706,7 @@ test("a source file never loaded by any test is reported as missing", () => {
 });
 
 test("a single .ts file source entry is accepted and covered", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["src.ts"],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-    }),
-    "src.ts": FULL_SOURCE,
-    "test/src.test.ts": FULL_TEST,
-  });
+  const dir = gateFixture();
   try {
     const result = callRunGate(dir);
     assert.equal(result.exitCode, null, `single-file source should pass: ${result.stderr}`);
@@ -882,37 +756,25 @@ test("runScriptEntry returns without exiting when argv[1] does not match the scr
   }
 });
 
+/** Run the script entry while process.exit throws the given value; return its exit code and what it printed as errors. */
+function runScriptWithExit(dir: string, thrown: (code: number) => unknown): { exitCode: number | undefined; errors: string[] } {
+  const saved = { argv1: process.argv[1], exit: process.exit, error: console.error };
+  const errors: string[] = [];
+  let exitCode: number | undefined;
+  let last: unknown;
+  process.argv[1] = SCRIPT_PATH;
+  process.exit = ((code?: number) => { exitCode = code ?? 1; last = thrown(exitCode); throw last; }) as typeof process.exit;
+  console.error = (...values: unknown[]) => void errors.push(values.join(" "));
+  try { runScriptEntry(dir); }
+  catch (error) { if (error !== last) throw error; } // The mocked exit throws again out of the entry's own handler.
+  finally { process.argv[1] = saved.argv1; process.exit = saved.exit; console.error = saved.error; }
+  return { exitCode, errors };
+}
+
 test("runScriptEntry prints the error message and exits 1 when the gate throws an Error", () => {
-  const dir = createFixture({
-    "package.json": packageJson({
-      sources: ["nonexistent.ts"],
-      tests: ["test/src.test.ts"],
-      thresholds: { lines: 100, branches: 100, functions: 100 },
-    }),
-    "src.ts": FULL_SOURCE,
-    "test/src.test.ts": FULL_TEST,
-  });
+  const dir = gateFixture({ sources: ["nonexistent.ts"] });
   try {
-    const savedArgv1 = process.argv[1];
-    const savedExit = process.exit;
-    const origError = console.error;
-    const errors: string[] = [];
-    let exitCode: number | undefined;
-    process.argv[1] = SCRIPT_PATH;
-    process.exit = ((code?: number) => {
-      exitCode = code ?? 1;
-      throw new ProcessExitCalled(code ?? 1);
-    }) as typeof process.exit;
-    console.error = (...values: unknown[]) => void errors.push(values.join(" "));
-    try {
-      runScriptEntry(dir);
-    } catch (e) {
-      if (!(e instanceof ProcessExitCalled)) throw e;
-    } finally {
-      process.argv[1] = savedArgv1;
-      process.exit = savedExit;
-      console.error = origError;
-    }
+    const { exitCode, errors } = runScriptWithExit(dir, (code) => new ProcessExitCalled(code));
     assert.equal(exitCode, 1, "should exit 1 on a thrown error");
     assert.ok(
       errors.join("\n").includes("does not exist"),
@@ -934,29 +796,7 @@ test("runScriptEntry stringifies and prints a non-Error throw, then exits 1", ()
     "package.json": JSON.stringify({ type: "module" }),
   });
   try {
-    const savedArgv1 = process.argv[1];
-    const savedExit = process.exit;
-    const origError = console.error;
-    const errors: string[] = [];
-    let exitCode: number | undefined;
-    process.argv[1] = SCRIPT_PATH;
-    process.exit = ((code?: number) => {
-      exitCode = code ?? 1;
-      throw "a non-Error sentinel";
-    }) as typeof process.exit;
-    console.error = (...values: unknown[]) => void errors.push(values.join(" "));
-    try {
-      runScriptEntry(dir);
-    } catch (e) {
-      // The catch in runScriptEntry stringifies the sentinel, prints it, and
-      // calls process.exit(1) — the mock throws the sentinel again. Catch it
-      // here so it doesn't kill the test runner.
-      if (e !== "a non-Error sentinel") throw e;
-    } finally {
-      process.argv[1] = savedArgv1;
-      process.exit = savedExit;
-      console.error = origError;
-    }
+    const { exitCode, errors } = runScriptWithExit(dir, () => "a non-Error sentinel");
     assert.equal(exitCode, 1, "should exit 1 on a non-Error throw");
     assert.ok(
       errors.join("\n").includes("a non-Error sentinel"),
