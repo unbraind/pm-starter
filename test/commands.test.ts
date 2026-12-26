@@ -280,6 +280,33 @@ test("starter greet honors --name, --emoji, and --uppercase", async () => {
 // starter summary
 // ---------------------------------------------------------------------------
 
+/** Print the context command for one stubbed pm response and return what it wrote to stderr. */
+async function contextOutput(response: unknown): Promise<string[]> {
+  stubResponse("context", response);
+  const api = activate();
+  return (await captureOutput(() => api.commands["starter context"].run(ctx()))).errors;
+}
+
+/** A failing pm must end the summary with a CommandError of exit code 1 that names the reason. */
+async function assertSummaryRefusal(t: TestContext, mode: Parameters<typeof setStubMode>[1], reason: RegExp): Promise<void> {
+  setStubMode(t, mode);
+  const api = activate();
+  await assert.rejects(async () => api.commands["starter summary"].run(ctx()), (err: Error & { exitCode?: number }) => {
+    assert.match(err.message, reason);
+    assert.strictEqual(err.exitCode, 1);
+    return true;
+  });
+}
+
+/** Run hook callbacks and return the lines they logged. */
+function hookOutput(run: (api: ReturnType<typeof activate>) => void): string[] {
+  const messages: string[] = [];
+  const origError = console.error;
+  console.error = (...values: unknown[]) => messages.push(values.join(" "));
+  try { run(activate()); } finally { console.error = origError; }
+  return messages;
+}
+
 test("starter summary prints a verbose workspace summary with by_type breakdown", async () => {
   stubResponse("stats", {
     totals: { items: 5 },
@@ -336,40 +363,15 @@ test("starter summary with verbose but no by_type skips by_type", async () => {
 });
 
 test("starter summary throws CommandError when pm stats exits nonzero (with stderr)", async (t) => {
-  setStubMode(t, "fail");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter summary"].run(ctx()),
-    (err: Error & { exitCode?: number }) => {
-      assert.ok(/pm stats --json.*failed.*stub pm: failure/.test(err.message), err.message);
-      assert.strictEqual(err.exitCode, 1);
-      return true;
-    },
-  );
+  await assertSummaryRefusal(t, "fail", /pm stats --json.*failed.*stub pm: failure/);
 });
 
 test("starter summary throws CommandError when pm stats exits nonzero (stderr empty, stdout present)", async (t) => {
-  setStubMode(t, "fail-no-stderr");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter summary"].run(ctx()),
-    (err: Error & { exitCode?: number }) => {
-      assert.ok(/stub pm: failure/.test(err.message), err.message);
-      return true;
-    },
-  );
+  await assertSummaryRefusal(t, "fail-no-stderr", /stub pm: failure/);
 });
 
 test("starter summary throws CommandError when pm stats exits nonzero (no output)", async (t) => {
-  setStubMode(t, "fail-silent");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter summary"].run(ctx()),
-    (err: Error & { exitCode?: number }) => {
-      assert.ok(/failed\./.test(err.message), err.message);
-      return true;
-    },
-  );
+  await assertSummaryRefusal(t, "fail-silent", /failed\./);
 });
 
 test("starter summary throws CommandError when pm stats output is not valid JSON", async (t) => {
@@ -541,48 +543,28 @@ test("starter context prints a snapshot with focus items and depth flag", async 
 });
 
 test("starter context with empty focus skips the focus detail section", async () => {
-  stubResponse("context", { focus: [], agenda: [], activity: [] });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx()),
-  );
+  const errors = await contextOutput({ focus: [], agenda: [], activity: [] });
   assert.ok(errors.some((e) => /Focus items: 0/.test(e)));
   assert.ok(!errors.some((e) => /^\s*Focus:/.test(e)), "should NOT print Focus header for 0 items");
 });
 
 test("starter context falls back to project_focus when focus is absent", async () => {
-  stubResponse("context", { project_focus: [{ id: "pf-1", title: "PF", status: "open" }], agenda: [], activity: [] });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx()),
-  );
+  const errors = await contextOutput({ project_focus: [{ id: "pf-1", title: "PF", status: "open" }], agenda: [], activity: [] });
   assert.ok(errors.some((e) => /Focus items: 1/.test(e)), "should use project_focus fallback");
 });
 
 test("starter context falls back to low_level when focus and project_focus are absent", async () => {
-  stubResponse("context", { low_level: [{ id: "ll-1", title: "LL", status: "open" }], agenda: [], activity: [] });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx()),
-  );
+  const errors = await contextOutput({ low_level: [{ id: "ll-1", title: "LL", status: "open" }], agenda: [], activity: [] });
   assert.ok(errors.some((e) => /Focus items: 1/.test(e)), "should use low_level fallback");
 });
 
 test("starter context with no focus/project_focus/low_level shows zero count", async () => {
-  stubResponse("context", { agenda: [], activity: [] });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx()),
-  );
+  const errors = await contextOutput({ agenda: [], activity: [] });
   assert.ok(errors.some((e) => /Focus items: 0/.test(e)), "should show 0 focus items when no focus keys");
 });
 
 test("starter context with non-array focus shows zero count", async () => {
-  stubResponse("context", { focus: "not an array", agenda: "also not", activity: 42 });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx()),
-  );
+  const errors = await contextOutput({ focus: "not an array", agenda: "also not", activity: 42 });
   assert.ok(errors.some((e) => /Focus items: 0/.test(e)), "non-array focus should report 0");
   assert.ok(errors.some((e) => /Agenda entries: 0/.test(e)), "non-array agenda should report 0");
   assert.ok(errors.some((e) => /Activity entries: 0/.test(e)), "non-array activity should report 0");
@@ -824,11 +806,7 @@ test("toon renderer handles non-array sample gracefully", () => {
 
 test("hooks log when PM_STARTER_HOOKS is set", (t) => {
   setHooksEnabled(t, true);
-  const api = activate();
-  const messages: string[] = [];
-  const origError = console.error;
-  console.error = (...values: unknown[]) => messages.push(values.join(" "));
-  try {
+  const messages = hookOutput((api) => {
     api.hooks.beforeCommand[0]({ command: "list", args: ["--json"] });
     api.hooks.afterCommand[0]({ command: "list", ok: true });
     api.hooks.afterCommand[0]({ command: "create", ok: false, error: "bad input" });
@@ -838,47 +816,32 @@ test("hooks log when PM_STARTER_HOOKS is set", (t) => {
     api.hooks.onRead[0]({});
     api.hooks.onIndex[0]({ mode: "full", total_items: 42 });
     api.hooks.onIndex[0]({ mode: "incremental" });
-
-    assert.ok(messages.some((m) => /beforeCommand: list --json/.test(m)), "beforeCommand should log command and args");
-    assert.ok(messages.some((m) => /afterCommand: list -> ok/.test(m)), "afterCommand should log ok=true");
-    assert.ok(messages.some((m) => /afterCommand: create -> error: bad input/.test(m)), "afterCommand should log error message");
-    assert.ok(messages.some((m) => /afterCommand: create -> error: \?/.test(m)), "afterCommand should log ? for missing error");
-    assert.ok(messages.some((m) => /onWrite: write item \/path\/to\/file/.test(m)), "onWrite should log op, scope, path");
-    assert.ok(messages.some((m) => /onRead: \/path\/to\/read/.test(m)), "onRead should log path");
-    assert.ok(messages.some((m) => /onRead: \(item\)/.test(m)), "onRead should fall back to (item) when path absent");
-    assert.ok(messages.some((m) => /onIndex: mode=full total_items=42/.test(m)), "onIndex should log mode and total_items");
-    assert.ok(messages.some((m) => /onIndex: mode=incremental total_items=\(unreported\)/.test(m)), "onIndex should fall back to (unreported)");
-  } finally {
-    console.error = origError;
-  }
+  });
+  assert.ok(messages.some((m) => /beforeCommand: list --json/.test(m)), "beforeCommand should log command and args");
+  assert.ok(messages.some((m) => /afterCommand: list -> ok/.test(m)), "afterCommand should log ok=true");
+  assert.ok(messages.some((m) => /afterCommand: create -> error: bad input/.test(m)), "afterCommand should log error message");
+  assert.ok(messages.some((m) => /afterCommand: create -> error: \?/.test(m)), "afterCommand should log ? for missing error");
+  assert.ok(messages.some((m) => /onWrite: write item \/path\/to\/file/.test(m)), "onWrite should log op, scope, path");
+  assert.ok(messages.some((m) => /onRead: \/path\/to\/read/.test(m)), "onRead should log path");
+  assert.ok(messages.some((m) => /onRead: \(item\)/.test(m)), "onRead should fall back to (item) when path absent");
+  assert.ok(messages.some((m) => /onIndex: mode=full total_items=42/.test(m)), "onIndex should log mode and total_items");
+  assert.ok(messages.some((m) => /onIndex: mode=incremental total_items=\(unreported\)/.test(m)), "onIndex should fall back to (unreported)");
 });
 
 test("hooks are silent when PM_STARTER_HOOKS is not set", () => {
-  const api = activate();
-  const messages: string[] = [];
-  const origError = console.error;
-  console.error = (...values: unknown[]) => messages.push(values.join(" "));
-  try {
+  const messages = hookOutput((api) => {
     api.hooks.beforeCommand[0]({ command: "list", args: [] });
     api.hooks.afterCommand[0]({ command: "list", ok: true });
-    assert.strictEqual(messages.length, 0, "hooks should be silent without PM_STARTER_HOOKS");
-  } finally {
-    console.error = origError;
-  }
+  });
+  assert.strictEqual(messages.length, 0, "hooks should be silent without PM_STARTER_HOOKS");
 });
 
 test("beforeCommand hook handles undefined args", (t) => {
   setHooksEnabled(t, true);
-  const api = activate();
-  const messages: string[] = [];
-  const origError = console.error;
-  console.error = (...values: unknown[]) => messages.push(values.join(" "));
-  try {
+  const messages = hookOutput((api) => {
     api.hooks.beforeCommand[0]({ command: "stats" });
-    assert.ok(messages.some((m) => /beforeCommand: stats/.test(m)), "should log even without args");
-  } finally {
-    console.error = origError;
-  }
+  });
+  assert.ok(messages.some((m) => /beforeCommand: stats/.test(m)), "should log even without args");
 });
 
 // ---------------------------------------------------------------------------
@@ -1155,21 +1118,13 @@ test("starter context fails silently (no stderr) and exits nonzero", async (t) =
 });
 
 test("starter context with absent agenda and activity uses []", async () => {
-  stubResponse("context", { focus: [{ id: "pm-1", title: "F", status: "open" }] });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx()),
-  );
+  const errors = await contextOutput({ focus: [{ id: "pm-1", title: "F", status: "open" }] });
   assert.ok(errors.some((e) => /Agenda entries: 0/.test(e)), "absent agenda should report 0");
   assert.ok(errors.some((e) => /Activity entries: 0/.test(e)), "absent activity should report 0");
 });
 
 test("starter context focus item without id/title/status uses fallbacks", async () => {
-  stubResponse("context", { focus: [{ description: "bare" }], agenda: [], activity: [] });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx()),
-  );
+  const errors = await contextOutput({ focus: [{ description: "bare" }], agenda: [], activity: [] });
   assert.ok(errors.some((e) => /\?.*\(untitled\).*\[\?\]/.test(e)), "should use ? / (untitled) / [?] fallbacks");
 });
 

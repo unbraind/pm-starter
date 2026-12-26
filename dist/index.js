@@ -182,6 +182,17 @@ function pmJsonMaxBuffer() {
     return Number.isSafeInteger(raw) && raw > 0 ? raw : 64 * 1024 * 1024;
 }
 /**
+ * Run `pm` and keep the first line of its stderr, so that a failure can name the reason.
+ *
+ * @param args - Arguments for `pm`.
+ * @returns The result, and the reason as a suffix for an error message or an empty string.
+ */
+function runPm(args) {
+    const result = spawnSync("pm", args, { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
+    const stderr = result.stderr?.trim() || "";
+    return { result, detail: stderr ? `: ${stderr.split("\n")[0]}` : "" };
+}
+/**
  * Read the whole tracker through the host SDK, preserving explicit failure.
  *
  * listAllComplete uses certifyCompleteListResult for strict, full, unbounded
@@ -486,10 +497,8 @@ function setupCommands(api) {
             const pmArgs = ["--path", ctx.pm_root, "context", "--json"];
             if (depth)
                 pmArgs.push("--depth", depth);
-            const result = spawnSync("pm", pmArgs, { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
+            const { result, detail } = runPm(pmArgs);
             if (result.status !== 0) {
-                const stderr = result.stderr?.trim() || "";
-                const detail = stderr ? `: ${stderr.split("\n")[0]}` : "";
                 throw new CommandError(`pm starter context: \`pm context\` failed${detail}. ` +
                     "Run `pm init` to initialize the workspace.", EXIT_CODE.GENERIC_FAILURE);
             }
@@ -560,10 +569,8 @@ function setupCommands(api) {
             if (mode)
                 pmArgs.push("--mode", mode);
             pmArgs.push("--", ...keywords);
-            const result = spawnSync("pm", pmArgs, { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
+            const { result, detail } = runPm(pmArgs);
             if (result.status !== 0) {
-                const stderr = result.stderr?.trim() || "";
-                const detail = stderr ? `: ${stderr.split("\n")[0]}` : "";
                 throw new CommandError(`pm starter search: \`pm search\` failed${detail}.`, EXIT_CODE.GENERIC_FAILURE);
             }
             let searchResult;

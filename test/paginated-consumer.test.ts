@@ -1,41 +1,19 @@
 import { testDepth } from "./support/depth.ts";
-import { installPackagedExtension } from "./support/extension-install.ts";
+import { installedHost } from "./support/extension-install.ts";
 /** Genuine non-git SDK reads, model-based resume proofs and transport fault injection. */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import type { ListOptions, PmReadOutputOptions } from "@unbrained/pm-cli/sdk/core";
-import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension from "../index.ts";
+import { cancelAfterTwoPages } from "../scripts/consumer-probe.ts";
+import { fingerprint } from "../scripts/tracker-fingerprint.ts";
+import { assertNoMigrations, harness, nativeTracker } from "./support/tracker.ts";
 import { consumePaginated, parseConsumerRequest, runConsumerCommand, type ConsumerCheckpoint, type ConsumerHost, type ConsumerResult } from "../paginated-consumer.ts";
-
-/** Hash authoritative bytes; host-owned derived caches are outside this recipe's mutation claims. */
-function fingerprint(root: string): string {
-  return readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-    .filter((entry) => !["runtime", "locks", "search", "extensions"].includes(entry.name))
-    .map((entry) => `${entry.name}:${entry.isDirectory() ? fingerprint(join(root, entry.name))
-      : createHash("sha256").update(readFileSync(join(root, entry.name))).digest("hex")}`).join("\n");
-}
 
 /** Use a native tracker with explicit scope fields and no ambient git repository. */
 async function tracker(t: TestContext, count = 12, longIds = false) {
-  const directory = mkdtempSync(join(tmpdir(), "starter-consumer-"));
-  const savedPath = process.env.PATH;
-  const savedCeiling = process.env.GIT_CEILING_DIRECTORIES;
-  process.env.GIT_CEILING_DIRECTORIES = dirname(directory);
-  t.after(() => {
-    if (savedPath === undefined) delete process.env.PATH; else process.env.PATH = savedPath;
-    if (savedCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = savedCeiling;
-    rmSync(directory, { recursive: true, force: true });
-  });
-  const pmRoot = join(directory, ".agents/pm");
-  const client = new PmClient({ pmRoot, noExtensions: true, author: "consumer-test" });
-  await client.init("consumer", { defaults: true, mergeFence: false, agentGuidance: "skip" });
+  const { directory, pmRoot, client } = await nativeTracker(t, "consumer", "consumer");
   const statuses: string[] = [];
   for (const [index, role] of [[0, ["active"]], [1, ["blocked"]], [2, ["terminal", "terminal_done"]], [3, ["terminal", "terminal_canceled"]]] as const) {
     const status = `phase_${index}_${(Math.imul(index + 31, 7919) >>> 0).toString(16)}`;
@@ -55,6 +33,12 @@ async function tracker(t: TestContext, count = 12, longIds = false) {
   return { client, host, pmRoot, directory, sdk: createExtensionCommandSdk(pmRoot, client) };
 }
 
+/** Read all rows, and their order by creation, through ordinary SDK calls. */
+async function nativeRows(client: PmClient) {
+  const order = (await client.list({ status: "all", fields: "id", sort: "created_at", order: "asc", noTruncate: true })).items.map(({ id }) => id);
+  return { rows: (await client.listAllComplete({ includeBody: true })).items, order };
+}
+
 /** Narrow a successful test result and expose a useful failure diagnosis. */
 function success(result: ConsumerResult): Extract<ConsumerResult, { ok: true }> {
   assert.ok(result.ok, JSON.stringify(result)); return result;
@@ -69,14 +53,11 @@ function faultHost(host: ConsumerHost, mutate: (page: Record<string, unknown>) =
 
 test("cancel after page two and resume after the last admission, without duplicates or tracker writes", async (t) => {
   const { host, client, directory, pmRoot, sdk } = await tracker(t);
-  const expected = (await client.listAllComplete({ includeBody: true })).items;
-  const model = (await client.list({ status: "all", fields: "id", sort: "created_at", order: "asc", noTruncate: true })).items.map(({ id }) => id);
+  const { rows: expected, order: model } = await nativeRows(client);
   const before = fingerprint(pmRoot);
   process.env.PATH = directory;
-  const controller = new AbortController(); const ids: string[] = [];
-  const first = success(await consumePaginated(host, { pageSize: 2, maxPages: 16 }, {
-    signal: controller.signal, onPage(rows, checkpoint) { ids.push(...rows); if (checkpoint.pages === 2) controller.abort(); },
-  }));
+  const ids: string[] = [];
+  const first = success(await consumePaginated(host, { pageSize: 2, maxPages: 16 }, cancelAfterTwoPages(ids)));
   assert.equal(first.stop, "canceled"); assert.equal(first.checkpoint.admitted, 4);
   assert.equal(first.checkpoint.last_id, ids.at(-1));
   const serialized = JSON.parse(JSON.stringify(first.checkpoint));
@@ -88,10 +69,8 @@ test("cancel after page two and resume after the last admission, without duplica
   assert.equal(success(await consumePaginated(host, { checkpoint: resumed.checkpoint })).admitted_this_call, 0);
   assert.deepEqual((await client.listAllComplete({ includeBody: true })).items, expected);
   assert.equal(fingerprint(pmRoot), before);
-  const ext = await createExtensionTestHarness(extension, { capabilities: ["commands", "renderers", "hooks", "schema", "importers", "search", "parser", "preflight", "services"] });
-  const preflight = await ext.runPreflightOverride({ command: "starter consume", args: [], options: {}, global: {}, pm_root: pmRoot,
-    decision: { enforce_item_format_gate: true, run_preflight_item_format_sync: false, run_extension_migrations: true, enforce_mandatory_migration_gate: false } });
-  assert.equal(preflight.decision.run_extension_migrations, false);
+  const ext = await harness();
+  await assertNoMigrations(ext, "starter consume", pmRoot);
   const command = await ext.runCommand({ command: "starter consume", options: { pageSize: "2", maxPages: "2" }, pmRoot, sdk });
   assert.equal(success(command.result as ConsumerResult).checkpoint.admitted, 4);
 });
@@ -256,8 +235,7 @@ test("producer-output agreement refuses each corrupt native response alone, with
 
 test("seeded operation sequences compare SDK-read native state and reference admission through old checkpoint replays", async (t) => {
   const { host, client, pmRoot, directory } = await tracker(t);
-  const native = (await client.listAllComplete({ includeBody: true })).items;
-  const model = (await client.list({ status: "all", fields: "id", sort: "created_at", order: "asc", noTruncate: true })).items.map(({ id }) => id);
+  const { rows: native, order: model } = await nativeRows(client);
   const durable = fingerprint(pmRoot); process.env.PATH = directory;
   let seed = 0xcace1129;
   const next = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
@@ -309,24 +287,20 @@ test("peer snapshot changes at every read/admission boundary refuse or report co
 
 test("installed CLI outputs compact JSON/TOON and rejects malformed guards without git", async (t) => {
   const { directory, pmRoot } = await tracker(t, 5);
-  const root = resolve(import.meta.dirname, ".."); const cli = join(root, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const install = installPackagedExtension(pmRoot);
-  assert.equal(install.status, 0, install.stderr);
-  symlinkSync(process.execPath, join(directory, "node"));
-  const childEnv = { ...process.env, PATH: directory, GIT_CEILING_DIRECTORIES: dirname(directory) };
+  const pm = installedHost(directory, pmRoot);
   const before = fingerprint(pmRoot);
   for (const format of ["json", "toon"]) {
-    const result = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "consume", "--page-size", "2", "--max-pages", "2", "--output-format", format], { cwd: directory, env: childEnv, encoding: "utf8" });
+    const result = pm("starter", "consume", "--page-size", "2", "--max-pages", "2", "--output-format", format);
     assert.equal(result.status, 0, result.stderr); assert.ok(Buffer.byteLength(result.stdout) < 2000);
     if (format === "json") assert.equal(JSON.parse(result.stdout).checkpoint.admitted, 4); else assert.match(result.stdout, /page_limit/);
   }
   for (const guard of ["0", "-1", "NaN", "1.5", "", "999999999999999"]) {
-    const result = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "consume", "--max-pages", guard, "--json"], { cwd: directory, env: childEnv, encoding: "utf8" });
+    const result = pm("starter", "consume", "--max-pages", guard, "--json");
     assert.equal(result.status, 2, result.stderr); assert.equal(JSON.parse(result.stdout).code, "invalid_request");
   }
-  const first = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "consume", "--page-size", "2", "--max-pages", "2", "--json"], { cwd: directory, env: childEnv, encoding: "utf8" });
+  const first = pm("starter", "consume", "--page-size", "2", "--max-pages", "2", "--json");
   const checkpoint = JSON.parse(first.stdout).checkpoint;
-  const resumed = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "consume", "--checkpoint", JSON.stringify(checkpoint), "--json"], { cwd: directory, env: childEnv, encoding: "utf8" });
+  const resumed = pm("starter", "consume", "--checkpoint", JSON.stringify(checkpoint), "--json");
   assert.equal(resumed.status, 0, resumed.stderr); assert.equal(JSON.parse(resumed.stdout).checkpoint.admitted, 5);
   assert.equal(fingerprint(pmRoot), before);
 });

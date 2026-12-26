@@ -2,11 +2,13 @@ id: pm-starter-qu97
 title: Enforce docstring and erasable-TypeScript quality gates in the starter reference
 description: "The canonical reference still lacks fail-closed gates for 100% docstring coverage, explicit unsafe TypeScript syntax, duplication, and its legacy merge-driver preparation helper remains JavaScript. The 2026.8.7 compatibility pass removed all explicit any annotations and dynamic imports from TypeScript tests, but a reusable audited gate is required so copied packages cannot regress."
 type: Issue
-status: open
+status: closed
 priority: 0
 tags: []
 created_at: "2026-08-07T17:23:23.825Z"
-updated_at: "2026-12-22T14:29:26.890Z"
+updated_at: "2026-12-26T06:04:31.200Z"
+closed_at: "2026-12-26T06:04:29.493Z"
+completed_at: "2026-12-26T06:04:29.493Z"
 author: "harness:codex"
 estimated_minutes: 480
 acceptance_criteria: "a tested TypeScript quality gate covers every repository-owned TypeScript source and fails on missing docstrings explicit any dynamic imports and non-erasable syntax; the merge-driver preparation helper is TypeScript with exact behavioral coverage and no JavaScript replacement; duplication thresholds and exclusions are explicit tested and required in CI and release:check; npm and Bun paths pass exact 100/100/100 coverage and the new quality gates"
@@ -14,17 +16,33 @@ risk: critical
 confidence: high
 reporter: "harness:codex"
 severity: high
-expected_result: "CI and release:check enforce 100% high-quality docstrings for executable TypeScript, reject explicit any and non-erasable or dynamic-import syntax, run duplication analysis with justified exclusions, and use TypeScript for repository-owned executable helpers."
-actual_result: "Exact runtime coverage is enforced, but those source-quality properties are review-only and scripts/prepare-merge-driver.mjs remains a repository-owned JavaScript helper."
+resolution: "The shared pm-ops gates run in release:check at a duplication limit of 0 percent, and the 54 duplicate blocks they found are removed."
+expected_result: "CI and release:check refuse undocumented declarations, explicit any, dynamic imports, non-erasable syntax and copied code."
+actual_result: Each gate fails on a bad file and passes on the tree; 194 of 194 tests in the 12 touched files pass.
 component: quality-gates
 customer_impact: "Agents copy this repository as the extension baseline, so unenforced quality debt propagates to every derived package."
 dependencies[1]{id,kind,created_at,author,source_kind,author_source}:
   pm-starter-t89y,discovered_from,"2026-08-07T17:23:23.825Z","harness:codex",compatibility-audit,asserted
-comments[1]{created_at,author,text}:
+comments[3]{created_at,author,text}:
   "2026-12-22T14:29:26.889Z",codex-sol,Toolchain PR #290 rechecked the remaining static gates. There are no package lint or duplication scripts. Direct pm-ops 2026.12.21 lint requires the absent Babel ESLint parser peer; direct duplication requires a package-owned duplicationGate config. The docstring gate passed with 113 documented declarations. Keep lint and duplication adoption in this existing quality-gates item for the compatible pm-ops release.
-files[2]{path,scope,note}:
-  package.json,project,quality and release gates
-  scripts/prepare-merge-driver.mjs,project,legacy JavaScript helper to migrate
+  "2026-12-26T04:59:37.230Z",pi-agent,"Recheck on main before the lint and duplication adoption. Already landed: the docstring gate (scripts/docstring-gate.ts, wired as npm run docstring in release:check) and the merge-driver preparation helper is TypeScript (scripts/prepare-merge-driver.ts, with test/prepare-merge-driver.test.ts; no .mjs helper remains). Still missing: there is no lint or duplication script, no duplicationGate block and the pm-ops/eslint Babel parser peers are not installed, so neither shared gate can run. Plan: add the thin launchers scripts/lint.ts and scripts/duplication-gate.ts over pm-ops/eslint and pm-ops/duplication, a duplicationGate block with threshold 0 and minTokens 50, the dev dependencies at the versions pm-ts-starter and pm-reduce lock, and put both gates into release:check. Then fix every finding in the owned sources without raising thresholds, excluding files or disabling rules."
+  "2026-12-26T06:01:21.365Z",claude-orchestrator,"2026-12-26: npm run lint and npm run duplication use the shared pm-ops gates and are part of release:check, which CI runs on every pull request. The duplication limit is 0 percent. It found 54 duplicate blocks (442 lines), and all are removed: shared tracker, host and gate fixtures for the tests, and one function in index.ts that runs pm and names the reason of a failure. No rule, limit or exclusion was changed. Both gates fail on a bad file: an explicit any, an enum, a dynamic import and a copied block."
+files[6]:
+  - path: docs/ci-tiers.md
+    scope: project
+  - path: package.json
+    scope: project
+    note: quality and release gates
+  - path: scripts/duplication-gate.ts
+    scope: project
+  - path: scripts/lint.ts
+    scope: project
+  - path: scripts/prepare-merge-driver.mjs
+    scope: project
+    note: legacy JavaScript helper to migrate
+  - path: test/support/tracker.ts
+    scope: project
 tests[1]{command,path,scope,timeout_seconds}:
   "npm run release:check",.github/workflows/ci.yml,project,1800
+close_reason: "Added the lint and duplication gates to the starter, next to its docstring gate"
 body: ""

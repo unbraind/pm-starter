@@ -1,45 +1,25 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { PmClient, createExtensionCommandSdk, readHistoryAnalyticsWindow } from "@unbrained/pm-cli/sdk";
-import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension, { CommandError, readPmItems } from "../index.ts";
-
-/** Hash durable tracker state while allowing SDK-owned derived caches. */
-function fingerprint(root: string): string {
-  return readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-    .filter((entry) => !["runtime", "locks", "search", "extensions"].includes(entry.name))
-    .map((entry) => `${entry.name}:${entry.isDirectory() ? fingerprint(join(root, entry.name))
-      : createHash("sha256").update(readFileSync(join(root, entry.name))).digest("hex")}`).join("\n");
-}
+import { CommandError, readPmItems } from "../index.ts";
+import { fingerprint } from "../scripts/tracker-fingerprint.ts";
+import { harness, nativeTracker } from "./support/tracker.ts";
 
 /** Initialize a real tracker outside git and remove it after its test. */
 async function tracker(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), "starter-sdk-"));
-  const savedPath = process.env.PATH;
-  const savedCeiling = process.env.GIT_CEILING_DIRECTORIES;
-  process.env.GIT_CEILING_DIRECTORIES = dirname(directory);
-  t.after(() => {
-    if (savedPath === undefined) delete process.env.PATH; else process.env.PATH = savedPath;
-    if (savedCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
-    else process.env.GIT_CEILING_DIRECTORIES = savedCeiling;
-    rmSync(directory, { recursive: true, force: true });
-  });
-  const pmRoot = join(directory, ".agents/pm");
-  const client = new PmClient({ pmRoot, noExtensions: true, author: "sdk-test" });
-  await client.init("sdk-test", { defaults: true, mergeFence: false, agentGuidance: "skip" });
+  const { directory, pmRoot, client } = await nativeTracker(t, "sdk", "sdk-test");
   process.env.PATH = directory; // No pm or git executable: reads must use the host SDK.
   return { directory, pmRoot, client, sdk: createExtensionCommandSdk(pmRoot, client) };
 }
 
-/** Activate the real SDK command/exporter dispatcher. */
-function harness() {
-  return createExtensionTestHarness(extension, { capabilities: [
-    "commands", "renderers", "hooks", "schema", "importers", "search", "parser", "preflight", "services",
-  ] });
+
+/** Both callers of the reader, the command and the exporter, must pass its refusal on. */
+async function assertCallersRefuse(pmRoot: string, sdk: ReturnType<typeof createExtensionCommandSdk>, refusal: typeof CommandError | RegExp): Promise<void> {
+  const ext = await harness();
+  await assert.rejects(ext.runCommand({ command: "starter demo", pmRoot, sdk }), refusal);
+  await assert.rejects(ext.runExporter({ exporter: "starter-demo", pmRoot }), refusal);
 }
 
 test("host SDK reads complete full bodies and terminal items without pm or git, leaving durable state unchanged", async (t) => {
@@ -77,9 +57,7 @@ test("missing SDK and failed real SDK reads remain explicit failures, including 
   const sdk = createExtensionCommandSdk(pmRoot, new PmClient({ pmRoot, noExtensions: true }));
   const failed = await readPmItems({ sdk });
   assert.equal(failed.ok, false);
-  const ext = await harness();
-  await assert.rejects(ext.runCommand({ command: "starter demo", pmRoot, sdk }), CommandError);
-  await assert.rejects(ext.runExporter({ exporter: "starter-demo", pmRoot }), CommandError);
+  await assertCallersRefuse(pmRoot, sdk, CommandError);
 });
 
 test("fresh verified history refuses corruption after SDK event-index and complete-list caches are primed", async (t) => {
@@ -98,9 +76,7 @@ test("fresh verified history refuses corruption after SDK event-index and comple
   writeFileSync(historyPath, corrupt);
   const result = await readPmItems({ sdk });
   assert.deepEqual(result, { ok: false, reason: `history integrity verification failed for ${item.id}` });
-  const ext = await harness();
-  await assert.rejects(ext.runCommand({ command: "starter demo", pmRoot, sdk }), /history integrity/);
-  await assert.rejects(ext.runExporter({ exporter: "starter-demo", pmRoot }), /history integrity/);
+  await assertCallersRefuse(pmRoot, sdk, /history integrity/);
   assert.equal(readFileSync(historyPath, "utf8"), corrupt, "failed read never repairs history");
 });
 
@@ -111,7 +87,5 @@ test("SDK completeness refuses an unreadable item rather than returning a shorte
   writeFileSync(join(pmRoot, "tasks", `${item.id}.toon`), "invalid tracker item");
   const result = await readPmItems({ sdk });
   assert.equal(result.ok, false);
-  const ext = await harness();
-  await assert.rejects(ext.runCommand({ command: "starter demo", pmRoot, sdk }), CommandError);
-  await assert.rejects(ext.runExporter({ exporter: "starter-demo", pmRoot }), CommandError);
+  await assertCallersRefuse(pmRoot, sdk, CommandError);
 });

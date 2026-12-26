@@ -88,98 +88,34 @@ test("docstring gate main writes violations to stderr and sets the exit code", (
   }
 });
 
-test("docstring gate main writes a success line to stdout and exits 0", () => {
-  // The real repository is fully documented, so main() takes the success path:
-  // non-empty stdout is terminated with a newline and exitCode stays 0. This
-  // covers the stdout-newline branch the violation-only main test cannot.
-  const root = resolve(import.meta.dirname, "..");
-  const originalExitCode = process.exitCode;
-  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+/** Run one entry point on the real repository with a given argv[1]; return its output and exit code, and put all back. */
+function runEntry(run: (root: string) => void, argv1: string | undefined = process.argv[1]): { stdout: string; exitCode: typeof process.exitCode } {
+  const saved = { argv1: process.argv[1], exitCode: process.exitCode, write: process.stdout.write.bind(process.stdout) };
   let stdout = "";
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    stdout += chunk.toString();
-    return true;
-  }) as typeof process.stdout.write;
+  process.argv[1] = argv1 as string;
+  process.stdout.write = ((chunk: string | Uint8Array): boolean => { stdout += chunk.toString(); return true; }) as typeof process.stdout.write;
   process.exitCode = undefined;
-  let observedExitCode: number | string | undefined;
   try {
-    main(root);
+    run(resolve(import.meta.dirname, ".."));
+    return { stdout, exitCode: process.exitCode };
   } finally {
-    observedExitCode = process.exitCode;
-    process.stdout.write = originalStdoutWrite;
-    process.exitCode = originalExitCode;
+    process.argv[1] = saved.argv1; process.stdout.write = saved.write; process.exitCode = saved.exitCode;
   }
-  assert.equal(observedExitCode, 0);
+}
+
+test("docstring gate main writes a success line to stdout and exits 0", () => {
+  // The real repository is fully documented, so main() takes the success path, which the violation-only test cannot reach.
+  const { stdout, exitCode } = runEntry(main);
+  assert.equal(exitCode, 0);
   assert.match(stdout, /docstring-gate:.*documented\.\n$/);
 });
 
-test("runScriptEntry does nothing when argv[1] is falsy (guard short-circuits)", () => {
-  const savedArgv1 = process.argv[1];
-  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
-  const originalExitCode = process.exitCode;
-  let wrote = false;
-  process.argv[1] = undefined as unknown as string;
-  process.stdout.write = (() => {
-    wrote = true;
-    return true;
-  }) as typeof process.stdout.write;
-  process.exitCode = undefined;
-  try {
-    runScriptEntry(resolve(import.meta.dirname, ".."));
-    assert.equal(wrote, false, "should not write anything when argv[1] is falsy");
-    assert.equal(process.exitCode, undefined, "should not set an exit code when argv[1] is falsy");
-  } finally {
-    process.argv[1] = savedArgv1;
-    process.stdout.write = originalStdoutWrite;
-    process.exitCode = originalExitCode;
-  }
-});
-
-test("runScriptEntry does nothing when argv[1] does not match the script path", () => {
-  const savedArgv1 = process.argv[1];
-  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
-  const originalExitCode = process.exitCode;
-  let wrote = false;
-  process.argv[1] = "/some/other/script.ts";
-  process.stdout.write = (() => {
-    wrote = true;
-    return true;
-  }) as typeof process.stdout.write;
-  process.exitCode = undefined;
-  try {
-    runScriptEntry(resolve(import.meta.dirname, ".."));
-    assert.equal(wrote, false, "should not write anything when argv[1] does not match");
-    assert.equal(process.exitCode, undefined, "should not set an exit code when argv[1] does not match");
-  } finally {
-    process.argv[1] = savedArgv1;
-    process.stdout.write = originalStdoutWrite;
-    process.exitCode = originalExitCode;
-  }
+test("runScriptEntry does nothing unless argv[1] is this script", () => {
+  for (const argv1 of [undefined, "/some/other/script.ts"]) assert.deepEqual(runEntry(() => { process.argv[1] = argv1 as string; runScriptEntry(resolve(import.meta.dirname, "..")); }), { stdout: "", exitCode: undefined }, String(argv1));
 });
 
 test("runScriptEntry runs main when argv[1] matches the script path", () => {
-  // The guard's true branch: argv[1] resolves to this script, so runScriptEntry
-  // calls main() over the real (fully documented) repo, writing the success
-  // line to stdout and leaving exitCode at 0.
-  const savedArgv1 = process.argv[1];
-  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
-  const originalExitCode = process.exitCode;
-  let stdout = "";
-  process.argv[1] = SCRIPT_PATH;
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    stdout += chunk.toString();
-    return true;
-  }) as typeof process.stdout.write;
-  process.exitCode = undefined;
-  let observedExitCode: number | string | undefined;
-  try {
-    runScriptEntry(resolve(import.meta.dirname, ".."));
-    observedExitCode = process.exitCode;
-  } finally {
-    process.argv[1] = savedArgv1;
-    process.stdout.write = originalStdoutWrite;
-    process.exitCode = originalExitCode;
-  }
-  assert.equal(observedExitCode, 0);
+  const { stdout, exitCode } = runEntry(runScriptEntry, SCRIPT_PATH);
+  assert.equal(exitCode, 0);
   assert.match(stdout, /docstring-gate:.*documented\.\n$/);
 });

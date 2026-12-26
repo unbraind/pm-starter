@@ -1,49 +1,21 @@
 import { testDepth } from "./support/depth.ts";
-import { installPackagedExtension } from "./support/extension-install.ts";
+import { installedHost } from "./support/extension-install.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import type { GetOptions, PmReadOutputOptions } from "@unbrained/pm-cli/sdk/core";
-import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension from "../index.ts";
+import { fingerprint } from "../scripts/tracker-fingerprint.ts";
+import { assertNoMigrations, harness, nativeTracker } from "./support/tracker.ts";
 import {
   assertInsufficientBudgetRecovery, assertMissingItemRecovery, assertUnsupportedCapabilityRecovery,
   captureReadRefusal, failureFirstItemCount, FailureFirstContractError, parseFailureFirstRequest, runFailureFirstCommand, runFailureFirstRecipes,
 } from "../recipes.ts";
 
-/** Fingerprint authoritative source and history while excluding host-derived caches. */
-function fingerprint(root: string): string {
-  return readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-    .filter((entry) => !["runtime", "locks", "search", "extensions"].includes(entry.name))
-    .map((entry) => `${entry.name}:${entry.isDirectory() ? fingerprint(join(root, entry.name))
-      : createHash("sha256").update(readFileSync(join(root, entry.name))).digest("hex")}`).join("\n");
-}
-
 /** Real native tracker with no enclosing git repository; cleanup never touches an existing tracker. */
 async function tracker(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), "starter-recipes-"));
-  const savedPath = process.env.PATH;
-  const savedCeiling = process.env.GIT_CEILING_DIRECTORIES;
-  process.env.GIT_CEILING_DIRECTORIES = dirname(directory);
-  t.after(() => {
-    if (savedPath === undefined) delete process.env.PATH; else process.env.PATH = savedPath;
-    if (savedCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = savedCeiling;
-    rmSync(directory, { recursive: true, force: true });
-  });
-  const pmRoot = join(directory, ".agents/pm");
-  const client = new PmClient({ pmRoot, noExtensions: true, author: "recipe-test" });
-  await client.init("recipe", { defaults: true, mergeFence: false, agentGuidance: "skip" });
+  const { directory, pmRoot, client } = await nativeTracker(t, "recipe", "recipe");
   return { directory, pmRoot, client, sdk: createExtensionCommandSdk(pmRoot, client) };
-}
-
-/** Real extension dispatcher grants the package's existing manifest capabilities. */
-function harness() {
-  return createExtensionTestHarness(extension, { capabilities: ["commands", "renderers", "hooks", "schema", "importers", "search", "parser", "preflight", "services"] });
 }
 
 /** Record real native calls and outcomes without replacing SDK responses or refusal generation. */
@@ -88,9 +60,7 @@ test("all three recipes consume native contracts and finish reads without git, p
   assert.deepEqual(await runFailureFirstRecipes(sdk, { recipe: "all" }), result);
   assert.equal(fingerprint(pmRoot), before);
   const ext = await harness();
-  const preflight = await ext.runPreflightOverride({ command: "starter recover", args: [], options: {}, global: {}, pm_root: pmRoot,
-    decision: { enforce_item_format_gate: true, run_preflight_item_format_sync: false, run_extension_migrations: true, enforce_mandatory_migration_gate: false } });
-  assert.equal(preflight.decision.run_extension_migrations, false);
+  await assertNoMigrations(ext, "starter recover", pmRoot);
   const command = await ext.runCommand({ command: "starter recover", options: {}, pmRoot, sdk });
   assert.deepEqual(command.result, result);
   const single = await runFailureFirstCommand({ options: { recipe: "insufficient-budget" }, sdk });
@@ -179,14 +149,9 @@ test("native contract boundary fuzzing rejects malformed remedies and nonfinite 
 test("packaged JSON and TOON commands recover in a non-git tracker with no git executable", async (t) => {
   const { directory, pmRoot, client } = await tracker(t);
   await client.create({ type: "Task", title: "Native CLI recovery" });
-  const root = resolve(import.meta.dirname, "..");
-  const cli = join(root, "node_modules/@unbrained/pm-cli/dist/cli.js");
-  const installed = installPackagedExtension(pmRoot);
-  assert.equal(installed.status, 0, installed.stderr);
-  symlinkSync(process.execPath, join(directory, "node"));
-  const env = { ...process.env, PATH: directory, GIT_CEILING_DIRECTORIES: dirname(directory) };
+  const pm = installedHost(directory, pmRoot);
   const before = fingerprint(pmRoot);
-  const nativeMissing = spawnSync(process.execPath, [cli, "--path", pmRoot, "--no-extensions", "get", "recipe-absent", "--json"], { cwd: directory, env, encoding: "utf8" });
+  const nativeMissing = pm("--no-extensions", "get", "recipe-absent", "--json");
   assert.equal(nativeMissing.status, 3);
   assert.equal(nativeMissing.stdout, "");
   const nativeContract = JSON.parse(nativeMissing.stderr) as { code: string; required: string; recovery: object };
@@ -194,13 +159,13 @@ test("packaged JSON and TOON commands recover in a non-git tracker with no git e
   assert.ok(nativeContract.required.length > 0);
   assert.ok(nativeContract.recovery);
   for (const format of ["json", "toon"]) {
-    const command = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "recover", "--output-format", format], { cwd: directory, env, encoding: "utf8" });
+    const command = pm("starter", "recover", "--output-format", format);
     assert.equal(command.status, 0, command.stderr);
     assert.ok(Buffer.byteLength(command.stdout) < 1600);
     if (format === "json") assert.ok(JSON.parse(command.stdout).ok);
     else assert.match(command.stdout, /recovered/);
   }
-  const invalid = spawnSync(process.execPath, [cli, "--path", pmRoot, "starter", "recover", "--recipe", "write", "--json"], { cwd: directory, env, encoding: "utf8" });
+  const invalid = pm("starter", "recover", "--recipe", "write", "--json");
   assert.equal(invalid.status, 2);
   assert.equal(JSON.parse(invalid.stdout).code, "invalid_request");
   assert.equal(fingerprint(pmRoot), before);

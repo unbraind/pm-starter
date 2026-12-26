@@ -12,7 +12,7 @@ executable tracker JavaScript/TypeScript selects the code tier and remains eligi
 | Pinned project pm-github extension | yes | yes | yes | yes |
 | Strict tracker health / merge drivers | — | yes | yes | yes |
 | Build and committed dist consistency | yes | yes | — | yes |
-| Typecheck and docstrings | build checks types | yes | — | npm + Bun |
+| Typecheck, lint, duplication and docstrings | build checks types | yes | — | npm + Bun |
 | Test compilation and behavioral/CLI acceptance tests | quick | quick via coverage | — | full, npm + Bun |
 | Coverage, unchanged 100% lines/branches/functions | — | yes | — | npm + Bun |
 | Identity and absolute-home-path history audits | via tests | via tests | yes | npm + Bun |

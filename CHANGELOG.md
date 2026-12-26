@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Enforce docstring and erasable-TypeScript quality gates in the starter reference ([pm-starter-qu97](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-qu97.toon))
+
 ## 2026.12.24 - 2026-12-24
 
 ### Fixed

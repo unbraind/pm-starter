@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { PmClient } from "@unbrained/pm-cli/sdk";
 import { consumePaginated, type ConsumerResult } from "../paginated-consumer.ts";
+import { cancelAfterTwoPages } from "./consumer-probe.ts";
 
 /** Freeze only source files and their existing directories; native caches may use new directories. */
 function freeze(root: string): void {
@@ -49,11 +50,9 @@ try {
   process.env.GIT_CEILING_DIRECTORIES = dirname(directory); process.env.PATH = directory;
   const client = new PmClient({ pmRoot, noExtensions: true, author: "consumer-validation" });
   const before = await client.listAllComplete({ includeBody: true });
-  const source = corpus(pmRoot); const ids: string[] = []; const controller = new AbortController();
+  const source = corpus(pmRoot); const ids: string[] = [];
   const host = { client, sourceKey: pmRoot };
-  const first = success(await consumePaginated(host, { pageSize: 7, maxPages: 16, tokenBudget: 100000 }, {
-    signal: controller.signal, onPage(rows, checkpoint) { ids.push(...rows); if (checkpoint.pages === 2) controller.abort(); },
-  }));
+  const first = success(await consumePaginated(host, { pageSize: 7, maxPages: 16, tokenBudget: 100000 }, cancelAfterTwoPages(ids)));
   assert.equal(first.stop, "canceled"); assert.equal(first.checkpoint.admitted, 14);
   const resumed = success(await consumePaginated(host, { checkpoint: first.checkpoint, maxPages: 16 }, { onPage(rows) { ids.push(...rows); } }));
   assert.equal(resumed.stop, "complete"); assert.equal(ids.length, before.items.length);
