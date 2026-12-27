@@ -249,6 +249,9 @@ test("starter context counts the items in focus, the dates and the changes", asy
   assert.match(brief, /Focus items: 2\n  Agenda entries: 1\n  Activity entries: not included, try --depth standard/);
   assert.match(brief, new RegExp(`${item.id}  Water the plants  \\[in_progress\\]`));
   assert.match((await run("context", [], { depth: "standard" })).text, /Activity entries: [1-9]/);
+  const { items } = await client.list({ status: "all" });
+  for (const { id } of items as { id: string }[]) await client.update(id, { status: "blocked", blockedReason: "Waits for rain" });
+  assert.match((await run("context")).text, /Focus items: 2[^]*Focus:\n    demo-.*\[blocked\]/, "blocked items come into focus when nothing is active");
 });
 
 test("starter search shows the hits with their score and respects the limit", async (t) => {
@@ -258,7 +261,12 @@ test("starter search shows the hits with their score and respects the limit", as
   assert.match(text, /2 hit\(s\)/);
   assert.match(text, /demo-\S+  \[\d+\.\d\d\]  Water the plants/);
   assert.deepEqual([result.mode, result.query, result.total], ["keyword", "plants", 2]);
-  assert.equal((await run("search", ["the", "plants"], { limit: 1, mode: "keyword" })).result.hits.length, 1);
+  assert.match(String(result.hits[0].updated_at), /^\d{4}-/);
+  const limited = await run("search", ["the", "plants"], { limit: 1, mode: "keyword" });
+  assert.deepEqual([limited.result.total, limited.text.match(/^    demo-/gm)?.length], [2, 1], "the limit shortens the list for the reader, not the result");
+  await client.config("project", "set", "search_default_mode", "hybrid");
+  assert.equal((await run("search", ["plants"])).result.mode, "hybrid", "the workspace decides about the mode");
+  assert.equal((await run("search", ["plants"], { mode: "keyword" })).result.mode, "keyword");
   assert.match((await run("search", ["nothing-like-this"])).text, /No results\. Try a different query or mode/);
   for (const args of [[], null]) await assert.rejects(run("search", args as string[]), { exitCode: EXIT_CODE.USAGE });
 });
@@ -375,7 +383,8 @@ test("hooks log when PM_STARTER_HOOKS is set", (t) => {
   assert.ok(messages.some((m) => /onIndex: mode=incremental total_items=\(unreported\)/.test(m)), "onIndex should fall back to (unreported)");
 });
 
-test("hooks are silent when PM_STARTER_HOOKS is not set", () => {
+test("hooks are silent when PM_STARTER_HOOKS is not set", (t) => {
+  setHooksEnabled(t, false);
   const messages = hookOutput((api) => {
     api.hooks.beforeCommand[0]({ command: "list", args: [] });
     api.hooks.afterCommand[0]({ command: "list", ok: true });

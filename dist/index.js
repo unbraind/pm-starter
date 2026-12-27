@@ -433,7 +433,8 @@ function setupCommands(api) {
             const depth = optionString(ctx.options, "depth");
             const context = await trackerClient(ctx).context(depth ? { depth } : {});
             // Print a compact human-readable summary.
-            const focus = [...context.high_level, ...context.low_level];
+            // When nothing is active, pm puts the blocked items in focus instead.
+            const focus = [...context.high_level, ...context.low_level, ...context.blocked_fallback];
             console.error(`\n  Context Snapshot`);
             console.error(`  ================`);
             console.error(`  Focus items: ${focus.length}`);
@@ -481,21 +482,23 @@ function setupCommands(api) {
                     "  Example: pm starter search authentication\n" +
                     "  Modes: --mode keyword|semantic|hybrid", EXIT_CODE.USAGE);
             }
-            const mode = optionString(ctx.options, "mode") || "keyword";
+            const mode = optionString(ctx.options, "mode");
             const limit = optionPositiveInteger(ctx.options, 10, "limit");
             const query = keywords.join(" ");
-            // With `full`, each result is a SearchHit with its whole item; the short form has no fixed type.
-            const { items } = await trackerClient(ctx).search(query, { mode, limit: String(limit), full: true });
-            const hits = items.map(({ item, score, matched_fields }) => ({ id: item.id, title: item.title, status: item.status, type: item.type, priority: item.priority, score, matched_fields }));
+            // Without a mode, the workspace decides (search.default_mode). With `full`, each result is a SearchHit with its
+            // whole item; the short form has no fixed type.
+            const answer = await trackerClient(ctx).search(query, { ...(mode ? { mode } : {}), full: true });
+            const hits = answer.items.map(({ item, score, matched_fields }) => ({ id: item.id, title: item.title, status: item.status, type: item.type, priority: item.priority, updated_at: item.updated_at, score, matched_fields }));
             console.error(`\n  Search Results (${hits.length} hit(s))`);
             console.error(`  =======================`);
-            for (const hit of hits)
+            // The limit is for the reader; the result has every hit.
+            for (const hit of hits.slice(0, limit))
                 console.error(`    ${hit.id}  [${hit.score.toFixed(2)}]  ${hit.title}`);
             if (hits.length === 0) {
                 console.error(`  No results. Try a different query or mode.`);
                 console.error(`  Tip: use --mode hybrid for broader retrieval.`);
             }
-            return { query, mode, hits, total: hits.length };
+            return { query, mode: answer.mode, hits, total: hits.length };
         },
     });
     // DEMO: registerCommand — interactive guided setup.

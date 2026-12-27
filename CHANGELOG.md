@@ -6,6 +6,10 @@
 
 - Four example commands guess the fields of pm's output and show wrong numbers ([pm-starter-typed-answers](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-typed-answers.toon))
 
+### Closed
+
+- Closed: starter search ignores the default mode of the workspace and shortens its result ([pm-starter-search-defaults](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-search-defaults.toon))
+
 ## 2026.12.27 - 2026-12-27
 
 ### Dependencies
