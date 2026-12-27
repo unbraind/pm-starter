@@ -263,18 +263,20 @@ test("starter search shows the hits with their score and respects the limit", as
   assert.deepEqual([result.mode, result.query, result.total], ["keyword", "plants", 2]);
   assert.match(String(result.hits[0].updated_at), /^\d{4}-/);
   const limited = await run("search", ["the", "plants"], { limit: 1, mode: "keyword" });
-  assert.deepEqual([limited.result.total, limited.text.match(/^    demo-/gm)?.length], [2, 1], "the limit shortens the list for the reader, not the result");
+  assert.deepEqual([limited.result.total, limited.text.match(/^    demo-/gm)?.length], [2, 1], "the total does not depend on the limit");
   // Which mode the workspace takes depends on the machine, so this looks at what the command asks for.
-  const asked: unknown[] = [];
+  const asked: { mode?: string; limit?: string }[] = [];
   const search = client.search.bind(client);
-  client.search = ((query: string, options: { mode?: string }) => { asked.push(options.mode); return search(query, options); }) as typeof client.search;
+  client.search = ((query: string, options: { mode?: string; limit?: string }) => { asked.push({ mode: options.mode, limit: options.limit }); return search(query, options); }) as typeof client.search;
   await run("search", ["plants"]);
-  await run("search", ["plants"], { mode: "keyword" });
-  assert.deepEqual(asked, [undefined, "keyword"], "without a mode the workspace decides");
+  await run("search", ["plants"], { mode: "keyword", limit: 3 });
+  assert.deepEqual(asked, [{ mode: undefined, limit: undefined }, { mode: "keyword", limit: "3" }], "what is left open, the workspace decides");
   for (let index = 0; index < 58; index++) await client.create({ title: `Water the plants ${index}`, type: "Task", description: "d" });
   const many = await run("search", ["plants"], { limit: 55 });
   assert.deepEqual([many.result.total, many.result.hits.length, many.text.match(/^    demo-/gm)?.length], [60, 55, 55]);
   assert.match(many.text, /60 hit\(s\)/);
+  const open = await run("search", ["plants"]);
+  assert.deepEqual([open.result.total, open.result.hits.length, open.text.match(/^    demo-/gm)?.length], [60, 50, 10], "ten lines, and as many hits as the workspace allows");
   assert.match((await run("search", ["nothing-like-this"])).text, /No results\. Try a different query or mode/);
   for (const args of [[], null]) await assert.rejects(run("search", args as string[]), { exitCode: EXIT_CODE.USAGE });
 });
