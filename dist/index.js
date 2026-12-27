@@ -433,7 +433,8 @@ function setupCommands(api) {
             const depth = optionString(ctx.options, "depth");
             const context = await trackerClient(ctx).context(depth ? { depth } : {});
             // Print a compact human-readable summary.
-            const focus = [...context.high_level, ...context.low_level];
+            // When nothing is active, pm puts the blocked items in focus instead.
+            const focus = [...context.high_level, ...context.low_level, ...context.blocked_fallback];
             console.error(`\n  Context Snapshot`);
             console.error(`  ================`);
             console.error(`  Focus items: ${focus.length}`);
@@ -471,7 +472,7 @@ function setupCommands(api) {
         ],
         flags: [
             { long: "--mode", value_name: "mode", description: "Search mode: keyword|semantic|hybrid (default: keyword)", type: "string" },
-            { long: "--limit", value_name: "n", description: "Max results to display (default: 10)", type: "number" },
+            { long: "--limit", value_name: "n", description: "Most results; without it, the workspace decides and ten are printed", type: "number" },
         ],
         async run(ctx) {
             const keywords = ctx.args ?? [];
@@ -481,21 +482,25 @@ function setupCommands(api) {
                     "  Example: pm starter search authentication\n" +
                     "  Modes: --mode keyword|semantic|hybrid", EXIT_CODE.USAGE);
             }
-            const mode = optionString(ctx.options, "mode") || "keyword";
-            const limit = optionPositiveInteger(ctx.options, 10, "limit");
+            const mode = optionString(ctx.options, "mode");
+            const limit = optionPositiveInteger(ctx.options, 0, "limit");
             const query = keywords.join(" ");
-            // With `full`, each result is a SearchHit with its whole item; the short form has no fixed type.
-            const { items } = await trackerClient(ctx).search(query, { mode, limit: String(limit), full: true });
-            const hits = items.map(({ item, score, matched_fields }) => ({ id: item.id, title: item.title, status: item.status, type: item.type, priority: item.priority, score, matched_fields }));
-            console.error(`\n  Search Results (${hits.length} hit(s))`);
+            // What the reader leaves open, the workspace decides (search.default_mode, search.max_results). With `full`, each
+            // result is a SearchHit with its whole item; the short form has no fixed type.
+            const answer = await trackerClient(ctx).search(query, { ...(mode ? { mode } : {}), ...(limit > 0 ? { limit: String(limit) } : {}), full: true });
+            const hits = answer.items.map(({ item, score, matched_fields }) => ({ id: item.id, title: item.title, status: item.status, type: item.type, priority: item.priority, updated_at: item.updated_at, score, matched_fields }));
+            // pm names the total only when there are more hits than it returned.
+            const total = answer.total ?? hits.length;
+            console.error(`\n  Search Results (${total} hit(s))`);
             console.error(`  =======================`);
-            for (const hit of hits)
+            // Without a limit, ten lines are enough for a reader; the result has every hit that pm returned.
+            for (const hit of hits.slice(0, limit || 10))
                 console.error(`    ${hit.id}  [${hit.score.toFixed(2)}]  ${hit.title}`);
             if (hits.length === 0) {
                 console.error(`  No results. Try a different query or mode.`);
                 console.error(`  Tip: use --mode hybrid for broader retrieval.`);
             }
-            return { query, mode, hits, total: hits.length };
+            return { query, mode: answer.mode, hits, total };
         },
     });
     // DEMO: registerCommand — interactive guided setup.
