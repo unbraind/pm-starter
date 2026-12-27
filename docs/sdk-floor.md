@@ -77,7 +77,10 @@ has its separately documented 2026.10.23 semantic requirement and typed refusal.
 | Added API | First stable release | Previous stable release lacking it | Source uses |
 | --- | --- | --- | --- |
 | `PmClient.context` | 2026.7.6 | 2026.7.5 | [baselines.ts:622](../baselines.ts#L622) |
+| `PmClient.planShow` | 2026.7.12 | 2026.7.11 | [index.ts:453](../index.ts#L453) |
 | `PmClient.schemaList` | 2026.7.9 | 2026.7.8 | [baselines.ts:605](../baselines.ts#L605) |
+| `PmClient.search` | 2026.7.6 | 2026.7.5 | [index.ts:546](../index.ts#L546) |
+| `PmClient.stats` | 2026.7.7 | 2026.7.6 | [index.ts:382](../index.ts#L382) |
 | `ExtensionCommandSdk.isItemNotFoundError` | 2026.7.24 | 2026.7.23 | [baselines.ts:1164](../baselines.ts#L1164) |
 
 ## Tarball provenance

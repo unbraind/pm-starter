@@ -167,8 +167,9 @@ receive an explicit failed-read outcome. Failed or incomplete reads
 continue to fail with exit code 1, including exports; they never become an empty
 workspace. SDK certification is intentionally stricter about counts, unique IDs,
 full projections, unbounded delivery and omission receipts. Invalid history now
-fails explicitly, even if a previous cached read succeeded. `PM_JSON_MAX_BUFFER`
-continues to apply to the other subprocess examples; SDK reads do not use it.
+fails explicitly, even if a previous cached read succeeded. `starter summary`,
+`plan`, `context` and `search` read through the same client (`ctx.sdk.client`), so
+no example starts a second `pm` process or guesses the fields of its output.
 The exported `readPmItems` helper now accepts the host SDK context and returns a
 Promise. The former `describeListAllIncompleteness` helper was removed with its
 local policy. SDK rows can retain optional properties with value `undefined`

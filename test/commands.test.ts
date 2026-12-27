@@ -1,89 +1,13 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { after, before, type TestContext } from "node:test";
+import test, { type TestContext } from "node:test";
 
 import type { ExtensionApi } from "@unbrained/pm-cli/sdk/authoring";
+import { PmClient } from "@unbrained/pm-cli/sdk/core";
 
 import extension, { CommandError, EXIT_CODE } from "../index.ts";
-
-// ---------------------------------------------------------------------------
-// Fake `pm` stub — a tiny Node script placed on PATH so the command handlers
-// in index.ts that shell out to `pm` exercise their REAL spawnSync paths.
-//
-// The stub reads a subcommand from argv (skipping --path/--depth/--mode value
-// flags), then either:
-//   - honours PM_STUB_MODE for failure/non-JSON modes, or
-//   - outputs the contents of $PM_STUB_DIR/<subcommand>.json on stdout.
-//
-// This is NOT stubbing the unit under test: the real command body runs, the
-// real spawnSync fires, and only the downstream `pm` process is controlled.
-// ---------------------------------------------------------------------------
-
-const FAKE_PM_SCRIPT = `#!/usr/bin/env node
-"use strict";
-const fs = require("fs");
-const path = require("path");
-const args = process.argv.slice(2);
-const valueFlags = new Set(["--path", "--depth", "--mode"]);
-let sub = "";
-for (let i = 0; i < args.length; i++) {
-  if (valueFlags.has(args[i])) { i++; continue; }
-  if (args[i].startsWith("--")) continue;
-  sub = args[i]; break;
-}
-const mode = process.env.PM_STUB_MODE;
-if (mode === "fail") { process.stderr.write("stub pm: failure"); process.exit(1); }
-if (mode === "fail-no-stderr") { process.stdout.write("stub pm: failure"); process.exit(1); }
-if (mode === "fail-silent") { process.exit(1); }
-if (mode === "bad-json") { process.stdout.write("not json {{{"); process.exit(0); }
-if (mode === "non-object") { process.stdout.write("42"); process.exit(0); }
-if (mode === "null-json") { process.stdout.write("null"); process.exit(0); }
-const stubDir = process.env.PM_STUB_DIR;
-const file = stubDir ? path.join(stubDir, sub + ".json") : null;
-if (file && fs.existsSync(file)) {
-  process.stdout.write(fs.readFileSync(file, "utf8"));
-} else {
-  process.stdout.write("{}");
-}
-`;
-
-let fakePmDir: string;
-let stubDir: string;
-let originalPath: string | undefined;
-let originalStubMode: string | undefined;
-let originalStubDir: string | undefined;
-let originalHooks: string | undefined;
-
-before(() => {
-  fakePmDir = mkdtempSync(join(tmpdir(), "pm-starter-stub-"));
-  stubDir = mkdtempSync(join(tmpdir(), "pm-starter-stub-resp-"));
-  const pmPath = join(fakePmDir, "pm");
-  writeFileSync(pmPath, FAKE_PM_SCRIPT);
-  chmodSync(pmPath, 0o755);
-  originalPath = process.env.PATH;
-  originalStubMode = process.env.PM_STUB_MODE;
-  originalStubDir = process.env.PM_STUB_DIR;
-  originalHooks = process.env.PM_STARTER_HOOKS;
-  process.env.PATH = `${fakePmDir}:${process.env.PATH ?? ""}`;
-  process.env.PM_STUB_DIR = stubDir;
-  delete process.env.PM_STUB_MODE;
-  delete process.env.PM_STARTER_HOOKS;
-});
-
-after(() => {
-  if (originalPath !== undefined) process.env.PATH = originalPath;
-  else delete process.env.PATH;
-  if (originalStubMode !== undefined) process.env.PM_STUB_MODE = originalStubMode;
-  else delete process.env.PM_STUB_MODE;
-  if (originalStubDir !== undefined) process.env.PM_STUB_DIR = originalStubDir;
-  else delete process.env.PM_STUB_DIR;
-  if (originalHooks !== undefined) process.env.PM_STARTER_HOOKS = originalHooks;
-  else delete process.env.PM_STARTER_HOOKS;
-  rmSync(fakePmDir, { recursive: true, force: true });
-  rmSync(stubDir, { recursive: true, force: true });
-});
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -116,22 +40,6 @@ async function captureOutput<T>(fn: () => Promise<T> | T): Promise<{ errors: str
     console.error = origError;
     console.log = origLog;
   }
-}
-
-/** Write a JSON response file for a subcommand into the stub response dir. */
-function stubResponse(subcommand: string, data: unknown): void {
-  writeFileSync(join(stubDir, `${subcommand}.json`), JSON.stringify(data));
-}
-
-/** Set PM_STUB_MODE for the duration of a test (cleaned up by the test's after). */
-function setStubMode(t: TestContext, mode: string | undefined): void {
-  const saved = process.env.PM_STUB_MODE;
-  if (mode === undefined) delete process.env.PM_STUB_MODE;
-  else process.env.PM_STUB_MODE = mode;
-  t.after(() => {
-    if (saved === undefined) delete process.env.PM_STUB_MODE;
-    else process.env.PM_STUB_MODE = saved;
-  });
 }
 
 /** Set PM_STARTER_HOOKS for the duration of a test. */
@@ -276,28 +184,6 @@ test("starter greet honors --name, --emoji, and --uppercase", async () => {
   assert.ok(errors.some((e) => e.includes("🎉 HELLO, DEV!")));
 });
 
-// ---------------------------------------------------------------------------
-// starter summary
-// ---------------------------------------------------------------------------
-
-/** Print the context command for one stubbed pm response and return what it wrote to stderr. */
-async function contextOutput(response: unknown): Promise<string[]> {
-  stubResponse("context", response);
-  const api = activate();
-  return (await captureOutput(() => api.commands["starter context"].run(ctx()))).errors;
-}
-
-/** A failing pm must end the summary with a CommandError of exit code 1 that names the reason. */
-async function assertSummaryRefusal(t: TestContext, mode: Parameters<typeof setStubMode>[1], reason: RegExp): Promise<void> {
-  setStubMode(t, mode);
-  const api = activate();
-  await assert.rejects(async () => api.commands["starter summary"].run(ctx()), (err: Error & { exitCode?: number }) => {
-    assert.match(err.message, reason);
-    assert.strictEqual(err.exitCode, 1);
-    return true;
-  });
-}
-
 /** Run hook callbacks and return the lines they logged. */
 function hookOutput(run: (api: ReturnType<typeof activate>) => void): string[] {
   const messages: string[] = [];
@@ -307,422 +193,83 @@ function hookOutput(run: (api: ReturnType<typeof activate>) => void): string[] {
   return messages;
 }
 
-test("starter summary prints a verbose workspace summary with by_type breakdown", async () => {
-  stubResponse("stats", {
-    totals: { items: 5 },
-    by_status: { open: 3, closed: 0 },
-    by_type: { issue: 4, task: 0 },
-  });
+// ---------------------------------------------------------------------------
+// Commands that read the tracker: summary, plan, context and search
+//
+// They run against a real tracker through the client that the host gives to a
+// command. An invented answer would only prove that the command agrees with the
+// test, and a field that pm does not send would go unnoticed.
+// ---------------------------------------------------------------------------
+
+/** A new tracker, and a runner for the commands that returns their result and what they print. */
+async function tracker(t: TestContext) {
+  const cwd = mkdtempSync(join(tmpdir(), "pm-starter-tracker-"));
+  t.after(() => { rmSync(cwd, { recursive: true, force: true }); });
+  const pmRoot = join(cwd, ".agents", "pm");
+  const client = new PmClient({ pmRoot, cwd, author: "ada" });
+  await client.init("demo", { defaults: true });
   const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter summary"].run(ctx([], { verbose: true })),
-  );
-  assert.strictEqual(result.totals.items, 5);
-  assert.ok(errors.some((e) => /Total items: 5/.test(e)), "should print total items");
-  assert.ok(errors.some((e) => /open: 3/.test(e)), "should print open status with count > 0");
-  assert.ok(!errors.some((e) => /closed: 0/.test(e)), "should NOT print closed status with count = 0");
-  assert.ok(errors.some((e) => /By type:/.test(e)), "should print by_type header in verbose mode");
-  assert.ok(errors.some((e) => /issue: 4/.test(e)), "should print issue type with count > 0");
-  assert.ok(!errors.some((e) => /task: 0/.test(e)), "should NOT print task type with count = 0");
+  const run = async (command: string, args: string[] = [], options: Record<string, unknown> = {}) => {
+    const { errors, result } = await captureOutput(() => api.commands[`starter ${command}`].run({ ...ctx(args, options, pmRoot), sdk: { client } }));
+    return { text: errors.join("\n"), result };
+  };
+  return { client, run };
+}
+
+test("starter summary counts the items by status and, on request, by type", async (t) => {
+  const { client, run } = await tracker(t);
+  assert.match((await run("summary", [], { verbose: true })).text, /Total items: 0\n\n  By type:$/);
+  for (const type of ["Task", "Task", "Issue"]) await client.create({ title: `A ${type}`, type, description: "d" });
+  const short = await run("summary");
+  assert.match(short.text, /Total items: 3\n  open: 3$/);
+  assert.equal(short.result.totals.items, 3);
+  assert.match((await run("summary", [], { verbose: true })).text, /By type:\n(?:    Task: 2\n    Issue: 1|    Issue: 1\n    Task: 2)$/);
 });
 
-test("starter summary without verbose skips by_type", async () => {
-  stubResponse("stats", {
-    totals: { items: 2 },
-    by_status: { open: 2 },
-    by_type: { issue: 2 },
-  });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter summary"].run(ctx()),
-  );
-  assert.strictEqual(result.totals.items, 2);
-  assert.ok(!errors.some((e) => /By type:/.test(e)), "should NOT print by_type without --verbose");
+test("starter plan shows the steps of a plan and passes the refusal of pm on", async (t) => {
+  const { client, run } = await tracker(t);
+  const { plan: { id } } = await client.plan("create", undefined, { title: "Move the garden", description: "d" });
+  assert.match((await run("plan", [id], { steps: true })).text, /Plan: Move the garden \(demo-.+\)\n  Mode: draft\n  Steps: 0$/);
+  for (const title of ["Dig", "Plant"]) await client.plan("add-step", id, { stepTitle: title });
+  await client.plan("complete-step", id, {}, "1");
+  const { text, result } = await run("plan", [], { id, steps: true });
+  assert.match(text, /Steps: 2\n\n  Step breakdown:\n    \[x\] 1\. Dig\n    \[ \] 2\. Plant$/);
+  assert.deepEqual([result.plan_id, result.step_count], [id, 2]);
+  assert.doesNotMatch((await run("plan", [id])).text, /breakdown/);
+  await assert.rejects(run("plan"), { exitCode: EXIT_CODE.USAGE });
+  await assert.rejects(run("plan", ["demo-none"]), { exitCode: EXIT_CODE.NOT_FOUND });
 });
 
-test("subprocess summary retains valid and invalid read-buffer handling", async (t) => {
-  stubResponse("stats", { totals: { items: 1 }, by_status: { open: 1 } });
-  const api = activate();
-  for (const cap of ["64MiB", "0", "-1", "6.5", "", String(32 * 1024 * 1024)]) {
-    setEnv(t, "PM_JSON_MAX_BUFFER", cap);
-    const { result } = await captureOutput(() => api.commands["starter summary"].run(ctx()));
-    assert.equal(result.totals.items, 1);
-  }
+test("starter context counts the items in focus, the dates and the changes", async (t) => {
+  const { client, run } = await tracker(t);
+  assert.doesNotMatch((await run("context")).text, /Focus:/);
+  const { item } = await client.create({ title: "Water the plants", type: "Feature", description: "d", deadline: "+2d", status: "in_progress" }) as { item: { id: string } };
+  await client.create({ title: "Dig", type: "Task", description: "d" });
+  const brief = (await run("context")).text;
+  assert.match(brief, /Focus items: 2\n  Agenda entries: 1\n  Activity entries: not included, try --depth standard/);
+  assert.match(brief, new RegExp(`${item.id}  Water the plants  \\[in_progress\\]`));
+  assert.match((await run("context", [], { depth: "standard" })).text, /Activity entries: [1-9]/);
 });
 
-test("starter summary with verbose but no by_type skips by_type", async () => {
-  stubResponse("stats", {
-    totals: { items: 1 },
-    by_status: { open: 1 },
-  });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter summary"].run(ctx([], { verbose: true })),
-  );
-  assert.ok(!errors.some((e) => /By type:/.test(e)), "should NOT print by_type when stats has no by_type");
+test("starter search shows the hits with their score and respects the limit", async (t) => {
+  const { client, run } = await tracker(t);
+  for (const title of ["Water the plants", "Move the plants", "Dig"]) await client.create({ title, type: "Task", description: "d" });
+  const { text, result } = await run("search", ["plants"]);
+  assert.match(text, /2 hit\(s\)/);
+  assert.match(text, /demo-\S+  \[\d+\.\d\d\]  Water the plants/);
+  assert.deepEqual([result.mode, result.query, result.total], ["keyword", "plants", 2]);
+  assert.equal((await run("search", ["the", "plants"], { limit: 1, mode: "keyword" })).result.hits.length, 1);
+  assert.match((await run("search", ["nothing-like-this"])).text, /No results\. Try a different query or mode/);
+  for (const args of [[], null]) await assert.rejects(run("search", args as string[]), { exitCode: EXIT_CODE.USAGE });
 });
 
-test("starter summary throws CommandError when pm stats exits nonzero (with stderr)", async (t) => {
-  await assertSummaryRefusal(t, "fail", /pm stats --json.*failed.*stub pm: failure/);
-});
-
-test("starter summary throws CommandError when pm stats exits nonzero (stderr empty, stdout present)", async (t) => {
-  await assertSummaryRefusal(t, "fail-no-stderr", /stub pm: failure/);
-});
-
-test("starter summary throws CommandError when pm stats exits nonzero (no output)", async (t) => {
-  await assertSummaryRefusal(t, "fail-silent", /failed\./);
-});
-
-test("starter summary throws CommandError when pm stats output is not valid JSON", async (t) => {
-  setStubMode(t, "bad-json");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter summary"].run(ctx()),
-    (err: Error) => {
-      assert.ok(/could not parse/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter summary throws CommandError when pm stats output is not an object", async (t) => {
-  setStubMode(t, "non-object");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter summary"].run(ctx()),
-    (err: Error) => {
-      assert.ok(/invalid.*output format/.test(err.message), err.message);
-      return true;
-    },
-  );
+test("commands that read the tracker name the pm that they need", async () => {
+  for (const command of ["summary", "context"]) await assert.rejects(async () => activate().commands[`starter ${command}`].run(ctx()), /needs pm 2026\.7\.19 or newer/);
 });
 
 // ---------------------------------------------------------------------------
 // starter demo
 // ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// starter plan
-// ---------------------------------------------------------------------------
-
-test("starter plan shows a nested plan with steps breakdown", async () => {
-  stubResponse("plan", {
-    plan: {
-      title: "Test Plan",
-      mode: "ai",
-      steps: [
-        { id: "s1", title: "Step 1", status: "completed", order: 1 },
-        { id: "s2", title: "Step 2", completed: true, order: 2 },
-        { id: "s3", title: "Step 3", completed: false, order: 3 },
-      ],
-    },
-  });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter plan"].run(ctx(["pm-plan-1"], { steps: true })),
-  );
-  assert.strictEqual(result.plan_id, "pm-plan-1");
-  assert.strictEqual(result.title, "Test Plan");
-  assert.strictEqual(result.mode, "ai");
-  assert.strictEqual(result.step_count, 3);
-  assert.ok(errors.some((e) => /Plan: Test Plan/.test(e)), "should print plan title");
-  assert.ok(errors.some((e) => /\[x\].*Step 1/.test(e)), "completed step should show [x]");
-  assert.ok(errors.some((e) => /\[x\].*Step 2/.test(e)), "completed=true step should show [x]");
-  assert.ok(errors.some((e) => /\[ \].*Step 3/.test(e)), "incomplete step should show [ ]");
-});
-
-test("starter plan shows a flat plan (no .plan wrapper) without steps flag", async () => {
-  stubResponse("plan", {
-    title: "Flat Plan",
-    mode: "manual",
-    steps: [{ id: "s1", title: "Only Step", completed: false, order: 1 }],
-  });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter plan"].run(ctx(["pm-plan-2"])),
-  );
-  assert.strictEqual(result.title, "Flat Plan");
-  assert.strictEqual(result.mode, "manual");
-  assert.ok(!errors.some((e) => /Step breakdown/.test(e)), "should NOT print steps without --steps");
-});
-
-test("starter plan falls back to metadata.title and metadata.steps", async () => {
-  stubResponse("plan", {
-    plan: {
-      mode: "ai",
-      metadata: {
-        title: "Meta Title",
-        steps: [{ id: "s1", title: "Meta Step", status: "completed", order: 1 }],
-      },
-    },
-  });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter plan"].run(ctx(["pm-plan-3"], { steps: true })),
-  );
-  assert.strictEqual(result.title, "Meta Title");
-  assert.ok(errors.some((e) => /Meta Title/.test(e)), "should use metadata.title fallback");
-  assert.ok(errors.some((e) => /Meta Step/.test(e)), "should use metadata.steps fallback");
-});
-
-test("starter plan with no steps shows zero count", async () => {
-  stubResponse("plan", { plan: { title: "Empty Plan", mode: "ai" } });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter plan"].run(ctx(["pm-plan-4"], { steps: true })),
-  );
-  assert.strictEqual(result.step_count, 0);
-  assert.ok(!errors.some((e) => /Step breakdown/.test(e)), "should NOT print breakdown for 0 steps");
-});
-
-test("starter plan uses --id option when args are empty", async () => {
-  stubResponse("plan", { plan: { title: "Option Plan", mode: "ai", steps: [] } });
-  const api = activate();
-  const res = await api.commands["starter plan"].run(ctx([], { id: "pm-plan-opt" }));
-  assert.strictEqual(res.plan_id, "pm-plan-opt");
-});
-
-test("starter plan throws NOT_FOUND when pm plan show exits nonzero", async (t) => {
-  setStubMode(t, "fail");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter plan"].run(ctx(["bad-id"])),
-    (err: Error & { exitCode?: number }) => {
-      assert.ok(/plan show bad-id.*failed/.test(err.message), err.message);
-      assert.strictEqual(err.exitCode, 3);
-      return true;
-    },
-  );
-});
-
-test("starter plan throws when plan output is not valid JSON", async (t) => {
-  setStubMode(t, "bad-json");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter plan"].run(ctx(["pm-5"])),
-    (err: Error) => {
-      assert.ok(/could not parse/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter plan throws when plan output is not an object", async (t) => {
-  setStubMode(t, "non-object");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter plan"].run(ctx(["pm-6"])),
-    (err: Error) => {
-      assert.ok(/invalid plan output format/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-// ---------------------------------------------------------------------------
-// starter context
-// ---------------------------------------------------------------------------
-
-test("starter context prints a snapshot with focus items and depth flag", async () => {
-  stubResponse("context", {
-    focus: [{ id: "pm-1", title: "Focus item", status: "open" }],
-    agenda: [{ id: "pm-2" }],
-    activity: [{ id: "pm-3" }],
-  });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter context"].run(ctx([], { depth: "deep" })),
-  );
-  assert.strictEqual(result.focus[0].id, "pm-1");
-  assert.ok(errors.some((e) => /Focus items: 1/.test(e)), "should print focus count");
-  assert.ok(errors.some((e) => /Agenda entries: 1/.test(e)), "should print agenda count");
-  assert.ok(errors.some((e) => /Activity entries: 1/.test(e)), "should print activity count");
-  assert.ok(errors.some((e) => /^\s*Focus:/.test(e)), "should print Focus header");
-  assert.ok(errors.some((e) => /pm-1.*Focus item.*open/.test(e)), "should print focus item detail");
-});
-
-test("starter context with empty focus skips the focus detail section", async () => {
-  const errors = await contextOutput({ focus: [], agenda: [], activity: [] });
-  assert.ok(errors.some((e) => /Focus items: 0/.test(e)));
-  assert.ok(!errors.some((e) => /^\s*Focus:/.test(e)), "should NOT print Focus header for 0 items");
-});
-
-test("starter context falls back to project_focus when focus is absent", async () => {
-  const errors = await contextOutput({ project_focus: [{ id: "pf-1", title: "PF", status: "open" }], agenda: [], activity: [] });
-  assert.ok(errors.some((e) => /Focus items: 1/.test(e)), "should use project_focus fallback");
-});
-
-test("starter context falls back to low_level when focus and project_focus are absent", async () => {
-  const errors = await contextOutput({ low_level: [{ id: "ll-1", title: "LL", status: "open" }], agenda: [], activity: [] });
-  assert.ok(errors.some((e) => /Focus items: 1/.test(e)), "should use low_level fallback");
-});
-
-test("starter context with no focus/project_focus/low_level shows zero count", async () => {
-  const errors = await contextOutput({ agenda: [], activity: [] });
-  assert.ok(errors.some((e) => /Focus items: 0/.test(e)), "should show 0 focus items when no focus keys");
-});
-
-test("starter context with non-array focus shows zero count", async () => {
-  const errors = await contextOutput({ focus: "not an array", agenda: "also not", activity: 42 });
-  assert.ok(errors.some((e) => /Focus items: 0/.test(e)), "non-array focus should report 0");
-  assert.ok(errors.some((e) => /Agenda entries: 0/.test(e)), "non-array agenda should report 0");
-  assert.ok(errors.some((e) => /Activity entries: 0/.test(e)), "non-array activity should report 0");
-});
-
-test("starter context throws when pm context exits nonzero", async (t) => {
-  setStubMode(t, "fail");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter context"].run(ctx()),
-    (err: Error & { exitCode?: number }) => {
-      assert.ok(/pm context.*failed/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter context throws when output is not valid JSON", async (t) => {
-  setStubMode(t, "bad-json");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter context"].run(ctx()),
-    (err: Error) => {
-      assert.ok(/could not parse/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter context throws when output is not an object", async (t) => {
-  setStubMode(t, "non-object");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter context"].run(ctx()),
-    (err: Error) => {
-      assert.ok(/invalid.*output format/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-// ---------------------------------------------------------------------------
-// starter search
-// ---------------------------------------------------------------------------
-
-test("starter search with --mode returns hits with scores", async () => {
-  stubResponse("search", {
-    hits: [{ id: "pm-1", score: 0.95, title: "Result 1" }],
-  });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter search"].run(ctx(["authentication"], { mode: "semantic" })),
-  );
-  assert.strictEqual(result.query, "authentication");
-  assert.strictEqual(result.mode, "semantic");
-  assert.strictEqual(result.total, 1);
-  assert.ok(errors.some((e) => /1 hit\(s\)/.test(e)), "should print hit count");
-  assert.ok(errors.some((e) => /pm-1.*0\.95.*Result 1/.test(e)), "should print hit with id, score, title");
-});
-
-test("starter search without --mode defaults to keyword and shows no-results message", async () => {
-  stubResponse("search", { hits: [] });
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter search"].run(ctx(["nonexistent"])),
-  );
-  assert.strictEqual(result.mode, "keyword");
-  assert.strictEqual(result.total, 0);
-  assert.ok(errors.some((e) => /No results/.test(e)), "should print no results message");
-  assert.ok(errors.some((e) => /--mode hybrid/.test(e)), "should print the hybrid tip");
-});
-
-test("starter search falls back to results key when hits is absent", async () => {
-  stubResponse("search", { results: [{ id: "r-1", score: 0.5, title: "R1" }] });
-  const api = activate();
-  const res = await api.commands["starter search"].run(ctx(["query"]));
-  assert.strictEqual(res.total, 1);
-});
-
-test("starter search falls back to items key when hits and results are absent", async () => {
-  stubResponse("search", { items: [{ id: "i-1", score: 0.3, title: "I1" }] });
-  const api = activate();
-  const res = await api.commands["starter search"].run(ctx(["query"]));
-  assert.strictEqual(res.total, 1);
-});
-
-test("starter search with no hits/results/items returns empty", async () => {
-  stubResponse("search", {});
-  const api = activate();
-  const { errors, result } = await captureOutput(() =>
-    api.commands["starter search"].run(ctx(["query"])),
-  );
-  assert.strictEqual(result.total, 0);
-  assert.ok(errors.some((e) => /No results/.test(e)), "should print no results");
-});
-
-test("starter search with non-array hits returns empty", async () => {
-  stubResponse("search", { hits: "not an array" });
-  const api = activate();
-  const res = await api.commands["starter search"].run(ctx(["query"]));
-  assert.strictEqual(res.total, 0);
-});
-
-test("starter search handles hits without id, score, or title", async () => {
-  stubResponse("search", { hits: [{}] });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter search"].run(ctx(["query"])),
-  );
-  assert.ok(errors.some((e) => /\?.*\[\?\].*\(untitled\)/.test(e)), "should use fallbacks for missing fields");
-});
-
-test("starter search with limit truncates displayed hits", async () => {
-  const hits = Array.from({ length: 5 }, (_, i) => ({ id: `pm-${i}`, score: 0.9, title: `T${i}` }));
-  stubResponse("search", { hits });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter search"].run(ctx(["query"], { limit: 2 })),
-  );
-  const hitLines = errors.filter((e) => /pm-\d/.test(e));
-  assert.strictEqual(hitLines.length, 2, "should only display 2 hits with --limit 2");
-});
-
-test("starter search throws when pm search exits nonzero", async (t) => {
-  setStubMode(t, "fail");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter search"].run(ctx(["query"])),
-    (err: Error & { exitCode?: number }) => {
-      assert.ok(/pm search.*failed/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter search throws when output is not valid JSON", async (t) => {
-  setStubMode(t, "bad-json");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter search"].run(ctx(["query"])),
-    (err: Error) => {
-      assert.ok(/could not parse/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter search throws when output is not an object", async (t) => {
-  setStubMode(t, "non-object");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter search"].run(ctx(["query"])),
-    (err: Error) => {
-      assert.ok(/invalid.*output format/.test(err.message), err.message);
-      return true;
-    },
-  );
-});
 
 // ---------------------------------------------------------------------------
 // starter setup (non-interactive success paths)
@@ -786,7 +333,7 @@ test("json renderer reshapes a marked result with rendered_by tag", () => {
 test("toon renderer renders a marked result with sample entries", () => {
   const api = activate();
   const rendered = api.renderers.toon.fn({
-    result: { starter_demo: true, item_count: 1, sample: [{ id: "x-1", status: "open", title: "Test" }] },
+    result: { starter_demo: true, item_count: 1, sample: [{ id: "x-1", status: "open", title: "Test" }, {}, null] },
   });
   assert.match(rendered as unknown as string, /pm-starter demo — 1 item\(s\)/);
   assert.match(rendered as unknown as string, /x-1.*open.*Test/);
@@ -1057,100 +604,6 @@ test("service override declines with handled: false", () => {
 // Branch coverage: edge cases for ?? / || / ?: branches that need a dedicated
 // test to exercise the nullish or falsy arm.
 // ---------------------------------------------------------------------------
-
-test("starter summary handles non-number totals.items and non-object by_status", async () => {
-  stubResponse("stats", { totals: { items: "not a number" }, by_status: "not an object" });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter summary"].run(ctx()),
-  );
-  // totals.items is not a number → total falls back to 0.
-  assert.ok(
-    errors.some((e) => /Total items: 0/.test(e)),
-    `total should fall back to 0: ${errors.join(" | ")}`,
-  );
-  // by_status is not an object → byStatus falls back to {}, so no status line
-  // is printed. A status line looks like `  open: 3`; assert none appears.
-  assert.ok(
-    !errors.some((e) => /^\s+\w+: \d+/.test(e)),
-    `no status line should be printed when by_status falls back to {}: ${errors.join(" | ")}`,
-  );
-});
-
-test("starter plan fails silently (no stderr) and exits nonzero", async (t) => {
-  setStubMode(t, "fail-silent");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter plan"].run(ctx(["bad-id"])),
-    (err: Error) => {
-      assert.ok(/failed\./.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter plan handles non-array steps value", async () => {
-  stubResponse("plan", { plan: { title: "Bad Steps", mode: "ai", steps: "not an array" } });
-  const api = activate();
-  const res = await api.commands["starter plan"].run(ctx(["pm-7"]));
-  assert.strictEqual(res.step_count, 0, "non-array steps should yield 0");
-});
-
-test("starter plan step without order and title uses fallbacks", async (t) => {
-  stubResponse("plan", { plan: { title: "Fallbacks", mode: "ai", steps: [{ id: "bare", status: "completed" }] } });
-  const api = activate();
-  const { errors } = await captureOutput(() =>
-    api.commands["starter plan"].run(ctx(["pm-fb"], { steps: true })),
-  );
-  assert.ok(errors.some((e) => /\[x\].*\?\..*bare/.test(e)), "step without order should show ? and fall back to id for title");
-});
-
-test("starter context fails silently (no stderr) and exits nonzero", async (t) => {
-  setStubMode(t, "fail-silent");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter context"].run(ctx()),
-    (err: Error) => {
-      assert.ok(/failed\./.test(err.message), err.message);
-      return true;
-    },
-  );
-});
-
-test("starter context with absent agenda and activity uses []", async () => {
-  const errors = await contextOutput({ focus: [{ id: "pm-1", title: "F", status: "open" }] });
-  assert.ok(errors.some((e) => /Agenda entries: 0/.test(e)), "absent agenda should report 0");
-  assert.ok(errors.some((e) => /Activity entries: 0/.test(e)), "absent activity should report 0");
-});
-
-test("starter context focus item without id/title/status uses fallbacks", async () => {
-  const errors = await contextOutput({ focus: [{ description: "bare" }], agenda: [], activity: [] });
-  assert.ok(errors.some((e) => /\?.*\(untitled\).*\[\?\]/.test(e)), "should use ? / (untitled) / [?] fallbacks");
-});
-
-test("starter search with undefined args throws USAGE", async () => {
-  const api = activate();
-  await assert.rejects(
-    // Pass a context with no args field at all to exercise ctx.args ?? []
-    async () => api.commands["starter search"].run({ options: {}, pm_root: ".", command: "", global: {} }),
-    (err: Error & { exitCode?: number }) => {
-      assert.strictEqual(err.exitCode, 2);
-      return true;
-    },
-  );
-});
-
-test("starter search fails silently (no stderr) and exits nonzero", async (t) => {
-  setStubMode(t, "fail-silent");
-  const api = activate();
-  await assert.rejects(
-    async () => api.commands["starter search"].run(ctx(["query"])),
-    (err: Error) => {
-      assert.ok(/failed\./.test(err.message), err.message);
-      return true;
-    },
-  );
-});
 
 test("toon renderer handles absent item_count", () => {
   const api = activate();
