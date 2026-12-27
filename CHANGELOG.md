@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.27 - 2026-12-27
+
+### Dependencies
+
+- Bump the pm-github-workflows group with 2 updates ([#298](https://github.com/unbraind/pm-starter/pull/298))
+
 ## 2026.12.26 - 2026-12-26
 
 ### Fixed
