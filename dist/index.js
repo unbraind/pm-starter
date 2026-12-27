@@ -43,7 +43,6 @@
 // `pm starter-demo ...`. `pm extension doctor` reports 0 collisions as a result.
 //
 // ---------------------------------------------------------------------------
-import { spawnSync } from "node:child_process";
 import { runExportLaboratory, runLaboratoryCommand } from "./laboratories.js";
 export * from "./laboratories.js";
 import { runFailureFirstCommand } from "./recipes.js";
@@ -165,32 +164,19 @@ function readString(value, keys, fallback) {
     const found = readPath(value, ...keys);
     return typeof found === "string" ? found : fallback;
 }
-// Node's spawnSync defaults to a 1 MiB stdout cap, which a mature tracker's JSON
-// dump passes at a few hundred items. Past that the child is killed with ENOBUFS,
-// status null and EMPTY stderr, so the failure surfaces with nothing to diagnose
-// (and at larger sizes stdout is genuinely truncated mid-document).
-// 64 MiB matches the cap the sibling pm packages settled on.
-/** Read-buffer cap for `pm` output, in bytes. 64 MiB by default; override with the
- * `PM_JSON_MAX_BUFFER` env var. Resolved per call so the override takes effect
- * without an import-order dependency. Invalid or non-positive values fall back to
- * the default rather than silently disabling the guard. */
-function pmJsonMaxBuffer() {
-    // Number(), not parseInt(): parseInt("64MiB") silently yields 64, which would
-    // impose a 64-BYTE cap and break every ordinary read while appearing to honor
-    // the documented invalid-value fallback. Number() rejects the whole string.
-    const raw = Number(process.env.PM_JSON_MAX_BUFFER);
-    return Number.isSafeInteger(raw) && raw > 0 ? raw : 64 * 1024 * 1024;
-}
 /**
- * Run `pm` and keep the first line of its stderr, so that a failure can name the reason.
+ * Returns the client for the tracker of this invocation.
  *
- * @param args - Arguments for `pm`.
- * @returns The result, and the reason as a suffix for an error message or an empty string.
+ * The host passes it to every command. Its answers have types, so the compiler finds a field that does not exist. Reading
+ * the output of a second `pm` process instead would leave such a mistake to the reader, who then sees an empty report.
+ *
+ * @param ctx - Context of the command.
+ * @returns The client.
  */
-function runPm(args) {
-    const result = spawnSync("pm", args, { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
-    const stderr = result.stderr?.trim() || "";
-    return { result, detail: stderr ? `: ${stderr.split("\n")[0]}` : "" };
+function trackerClient(ctx) {
+    if (!ctx.sdk)
+        throw new CommandError("This command needs pm 2026.7.19 or newer, which gives a command the SDK (ctx.sdk).");
+    return ctx.sdk.client;
 }
 /**
  * Read the whole tracker through the host SDK, preserving explicit failure.
@@ -341,44 +327,15 @@ function setupCommands(api) {
             { long: "--verbose", description: "Include a per-type breakdown", type: "boolean" },
         ],
         async run(ctx) {
-            const result = spawnSync("pm", ["--path", ctx.pm_root, "stats", "--json"], {
-                encoding: "utf-8",
-                maxBuffer: pmJsonMaxBuffer(),
-            });
-            if (result.status !== 0) {
-                // Throw a CommandError (carrying an exitCode) so the CLI exits non-zero
-                // exactly ONCE rather than re-invoking this handler.
-                const stderr = result.stderr?.trim() || result.stdout?.trim() || "";
-                const hint = stderr ? ` (${stderr.split("\n")[0]})` : "";
-                throw new CommandError(`pm starter summary: \`pm stats --json\` failed${hint}. ` +
-                    "Run `pm init` to initialize the workspace, or check `pm --path <dir> stats`.", EXIT_CODE.GENERIC_FAILURE);
-            }
-            let stats;
-            try {
-                stats = JSON.parse(result.stdout);
-            }
-            catch {
-                throw new CommandError("pm starter summary: could not parse `pm stats --json` output. " +
-                    "The pm CLI may be an incompatible version; check `pm --version`.");
-            }
-            if (!isObject(stats)) {
-                throw new CommandError("pm starter summary: invalid `pm stats --json` output format.");
-            }
-            const totalValue = readPath(stats, "totals", "items");
-            const total = typeof totalValue === "number" ? totalValue : 0;
-            const byStatus = isObject(stats.by_status) ? stats.by_status : {};
+            const stats = await trackerClient(ctx).stats();
             console.error(`\n  Workspace Summary\n  =================`);
-            console.error(`  Total items: ${total}`);
-            for (const [status, count] of Object.entries(byStatus)) {
-                if (count > 0)
-                    console.error(`  ${status}: ${count}`);
-            }
-            if (optionEnabled(ctx.options, "verbose") && stats.by_type) {
+            console.error(`  Total items: ${stats.totals.items}`);
+            for (const [status, count] of Object.entries(stats.by_status))
+                console.error(`  ${status}: ${count}`);
+            if (optionEnabled(ctx.options, "verbose")) {
                 console.error(`\n  By type:`);
-                for (const [type, count] of Object.entries(stats.by_type)) {
-                    if (count > 0)
-                        console.error(`    ${type}: ${count}`);
-                }
+                for (const { type, total } of stats.by_type)
+                    console.error(`    ${type}: ${total}`);
             }
             return stats;
         },
@@ -437,39 +394,19 @@ function setupCommands(api) {
                     "  Example: pm starter plan pm-cli-website-6t9b\n" +
                     "  Tip: create a plan with `pm plan create --title \"My plan\"`.", EXIT_CODE.USAGE);
             }
-            const result = spawnSync("pm", ["--path", ctx.pm_root, "plan", "show", planId, "--depth", "standard", "--json"], { encoding: "utf-8", maxBuffer: pmJsonMaxBuffer() });
-            if (result.status !== 0) {
-                const stderr = result.stderr?.trim() || "";
-                const detail = stderr ? `: ${stderr.split("\n")[0]}` : "";
-                throw new CommandError(`pm starter plan: \`pm plan show ${planId}\` failed${detail}. ` +
-                    `Verify the ID is a Plan item: \`pm get ${planId}\`.`, EXIT_CODE.NOT_FOUND);
-            }
-            let plan;
-            try {
-                plan = JSON.parse(result.stdout);
-            }
-            catch {
-                throw new CommandError(`pm starter plan: could not parse plan output for ${planId}.`);
-            }
-            if (!isObject(plan)) {
-                throw new CommandError(`pm starter plan: invalid plan output format for ${planId}.`);
-            }
-            const planData = isObject(plan.plan) ? plan.plan : plan;
-            const title = readString(planData, ["title"], readString(planData, ["metadata", "title"], planId));
-            const mode = readString(planData, ["mode"], readString(planData, ["metadata", "mode"], "?"));
-            const stepsValue = readPath(planData, "steps") ?? readPath(planData, "metadata", "steps") ?? [];
-            const steps = Array.isArray(stepsValue) ? stepsValue : [];
-            console.error(`\n  Plan: ${title} (${planId})`);
-            console.error(`  Mode: ${mode}`);
+            // An unknown id or an item of another type is an error of the SDK, with its own exit code and advice.
+            const { plan } = await trackerClient(ctx).planShow(planId, { depth: "standard" });
+            // The type leaves the steps out for the depth `brief`; this depth always has them.
+            const steps = plan.steps;
+            console.error(`\n  Plan: ${plan.title} (${plan.id})`);
+            console.error(`  Mode: ${plan.mode}`);
             console.error(`  Steps: ${steps.length}`);
             if (optionEnabled(ctx.options, "steps") && steps.length > 0) {
                 console.error(`\n  Step breakdown:`);
-                for (const step of steps) {
-                    const done = step.status === "completed" || step.completed ? "[x]" : "[ ]";
-                    console.error(`    ${done} ${step.order ?? "?"}. ${step.title ?? step.id}`);
-                }
+                for (const step of steps)
+                    console.error(`    ${step.status === "completed" ? "[x]" : "[ ]"} ${step.order}. ${step.title}`);
             }
-            return { plan_id: planId, title, mode, step_count: steps.length, steps };
+            return { plan_id: plan.id, title: plan.title, mode: plan.mode, step_count: steps.length, steps };
         },
     });
     // DEMO: registerCommand — context snapshot command.
@@ -494,40 +431,21 @@ function setupCommands(api) {
         ],
         async run(ctx) {
             const depth = optionString(ctx.options, "depth");
-            const pmArgs = ["--path", ctx.pm_root, "context", "--json"];
-            if (depth)
-                pmArgs.push("--depth", depth);
-            const { result, detail } = runPm(pmArgs);
-            if (result.status !== 0) {
-                throw new CommandError(`pm starter context: \`pm context\` failed${detail}. ` +
-                    "Run `pm init` to initialize the workspace.", EXIT_CODE.GENERIC_FAILURE);
-            }
-            let contextData;
-            try {
-                contextData = JSON.parse(result.stdout);
-            }
-            catch {
-                throw new CommandError("pm starter context: could not parse `pm context --json` output.");
-            }
-            if (!isObject(contextData)) {
-                throw new CommandError("pm starter context: invalid `pm context --json` output format.");
-            }
+            const context = await trackerClient(ctx).context(depth ? { depth } : {});
             // Print a compact human-readable summary.
-            const focus = contextData.focus ?? contextData.project_focus ?? contextData.low_level ?? [];
-            const agenda = contextData.agenda ?? [];
-            const activity = contextData.activity ?? [];
+            const focus = [...context.high_level, ...context.low_level];
             console.error(`\n  Context Snapshot`);
             console.error(`  ================`);
-            console.error(`  Focus items: ${Array.isArray(focus) ? focus.length : 0}`);
-            console.error(`  Agenda entries: ${Array.isArray(agenda) ? agenda.length : 0}`);
-            console.error(`  Activity entries: ${Array.isArray(activity) ? activity.length : 0}`);
-            if (Array.isArray(focus) && focus.length > 0) {
+            console.error(`  Focus items: ${focus.length}`);
+            console.error(`  Agenda entries: ${context.agenda.events.length}`);
+            // A section that this depth leaves out is not the same as an empty one.
+            console.error(`  Activity entries: ${context.activity ? context.activity.length : "not included, try --depth standard"}`);
+            if (focus.length > 0) {
                 console.error(`\n  Focus:`);
-                for (const item of focus.slice(0, 5)) {
-                    console.error(`    ${item.id ?? "?"}  ${item.title ?? "(untitled)"}  [${item.status ?? "?"}]`);
-                }
+                for (const item of focus.slice(0, 5))
+                    console.error(`    ${item.id}  ${item.title}  [${item.status}]`);
             }
-            return contextData;
+            return context;
         },
     });
     // DEMO: registerCommand — search command.
@@ -563,41 +481,21 @@ function setupCommands(api) {
                     "  Example: pm starter search authentication\n" +
                     "  Modes: --mode keyword|semantic|hybrid", EXIT_CODE.USAGE);
             }
-            const mode = optionString(ctx.options, "mode");
+            const mode = optionString(ctx.options, "mode") || "keyword";
             const limit = optionPositiveInteger(ctx.options, 10, "limit");
-            const pmArgs = ["--path", ctx.pm_root, "search", "--json"];
-            if (mode)
-                pmArgs.push("--mode", mode);
-            pmArgs.push("--", ...keywords);
-            const { result, detail } = runPm(pmArgs);
-            if (result.status !== 0) {
-                throw new CommandError(`pm starter search: \`pm search\` failed${detail}.`, EXIT_CODE.GENERIC_FAILURE);
-            }
-            let searchResult;
-            try {
-                searchResult = JSON.parse(result.stdout);
-            }
-            catch {
-                throw new CommandError("pm starter search: could not parse `pm search --json` output.");
-            }
-            if (!isObject(searchResult)) {
-                throw new CommandError("pm starter search: invalid `pm search --json` output format.");
-            }
-            const hitsValue = searchResult.hits ?? searchResult.results ?? searchResult.items ?? [];
-            const hits = Array.isArray(hitsValue) ? hitsValue : [];
+            const query = keywords.join(" ");
+            // With `full`, each result is a SearchHit with its whole item; the short form has no fixed type.
+            const { items } = await trackerClient(ctx).search(query, { mode, limit: String(limit), full: true });
+            const hits = items.map(({ item, score, matched_fields }) => ({ id: item.id, title: item.title, status: item.status, type: item.type, priority: item.priority, score, matched_fields }));
             console.error(`\n  Search Results (${hits.length} hit(s))`);
             console.error(`  =======================`);
-            for (const hit of hits.slice(0, limit)) {
-                const id = hit.id ?? "?";
-                const score = typeof hit.score === "number" ? hit.score.toFixed(2) : "?";
-                const title = hit.title ?? "(untitled)";
-                console.error(`    ${id}  [${score}]  ${title}`);
-            }
+            for (const hit of hits)
+                console.error(`    ${hit.id}  [${hit.score.toFixed(2)}]  ${hit.title}`);
             if (hits.length === 0) {
                 console.error(`  No results. Try a different query or mode.`);
                 console.error(`  Tip: use --mode hybrid for broader retrieval.`);
             }
-            return { query: keywords.join(" "), mode: mode || "keyword", hits, total: hits.length };
+            return { query, mode, hits, total: hits.length };
         },
     });
     // DEMO: registerCommand — interactive guided setup.

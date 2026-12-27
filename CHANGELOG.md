@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Four example commands guess the fields of pm's output and show wrong numbers ([pm-starter-typed-answers](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-typed-answers.toon))
+
 ## 2026.12.27 - 2026-12-27
 
 ### Dependencies

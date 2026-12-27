@@ -1,0 +1,21 @@
+id: pm-starter-typed-answers
+title: Four example commands guess the fields of pm's output and show wrong numbers
+description: "starter summary, plan, context and search started a second pm process and read fields such as focus, project_focus, hits and results, which pm does not send. The agenda always had 0 entries, the summary printed no types with --verbose, and a plan or feature in focus was left out. The tests used a fake pm with the same invented fields. People copy these commands into their own packages."
+type: Issue
+status: closed
+priority: 1
+tags[2]: examples,sdk
+created_at: "2026-12-27T16:40:15.072Z"
+updated_at: "2026-12-27T16:40:18.166Z"
+closed_at: "2026-12-27T16:40:17.411Z"
+completed_at: "2026-12-27T16:40:17.411Z"
+author: claude-orchestrator
+acceptance_criteria: The commands read through ctx.sdk.client with its types; tests use a real tracker; no example starts a pm process
+repro_steps: Create an item with a deadline in two days and run pm starter context; run pm starter summary --verbose
+resolution: "summary, plan, context and search call ctx.sdk.client; 46 tests with a fake pm are replaced by 5 with a real tracker"
+expected_result: Numbers that match the tracker
+actual_result: "With an item due in two days starter context shows 1 agenda entry, and starter summary --verbose lists the types"
+files[1]{path,scope}:
+  index.ts,project
+close_reason: The examples use the typed client
+body: ""

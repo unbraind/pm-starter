@@ -525,6 +525,18 @@
     {
       "kind": "member",
       "module": "PmClient",
+      "name": "planShow",
+      "uses": [
+        "index.ts:453"
+      ],
+      "first": "2026.7.12",
+      "previous": "2026.7.11",
+      "sha256": "a612224324e3ae91e2fc8c25f83d9a65fc13db66914aeb04ee65e16a523521be",
+      "previousSha256": "2376fbe884dd24b13896c12dd2c9f8c1e28a37988dabbb3a4cdacba4a39f2d94"
+    },
+    {
+      "kind": "member",
+      "module": "PmClient",
       "name": "run",
       "uses": [
         "recipes.ts:142",
@@ -546,6 +558,30 @@
       "previous": "2026.7.8",
       "sha256": "87600f77a82d5e66c8ac05f120b435a0fb22b5fad42ae5db4540bb4ca45a01ea",
       "previousSha256": "b892cce02e555decd3f0d09af0d2a5d8817494fe577e357ffaea84ef385a9b6a"
+    },
+    {
+      "kind": "member",
+      "module": "PmClient",
+      "name": "search",
+      "uses": [
+        "index.ts:546"
+      ],
+      "first": "2026.7.6",
+      "previous": "2026.7.5",
+      "sha256": "0d6e446cf93a0f0660ce4e21943adf1e0c21381010ef67369f40cc9834b8d158",
+      "previousSha256": "4a6664f68120cace5648faf48d51b08c14e969d9c7e185e592f1a0fceae57274"
+    },
+    {
+      "kind": "member",
+      "module": "PmClient",
+      "name": "stats",
+      "uses": [
+        "index.ts:382"
+      ],
+      "first": "2026.7.7",
+      "previous": "2026.7.6",
+      "sha256": "c455dbda90d6f5aff55b23517683376ea6ab74d4a1540f3f8274590b1687c47e",
+      "previousSha256": "0d6e446cf93a0f0660ce4e21943adf1e0c21381010ef67369f40cc9834b8d158"
     },
     {
       "kind": "member",
