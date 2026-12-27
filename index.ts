@@ -545,17 +545,19 @@ function setupCommands(api: ExtensionApi): void {
       const query = keywords.join(" ");
       // Without a mode, the workspace decides (search.default_mode). With `full`, each result is a SearchHit with its
       // whole item; the short form has no fixed type.
-      const answer = await trackerClient(ctx).search(query, { ...(mode ? { mode } : {}), full: true });
+      const answer = await trackerClient(ctx).search(query, { ...(mode ? { mode } : {}), limit: String(Math.max(limit, 50)), full: true });
       const hits = (answer.items as SearchHit[]).map(({ item, score, matched_fields }) => ({ id: item.id, title: item.title, status: item.status, type: item.type, priority: item.priority, updated_at: item.updated_at, score, matched_fields }));
-      console.error(`\n  Search Results (${hits.length} hit(s))`);
+      // pm names the total only when there are more hits than it returned.
+      const total = answer.total ?? hits.length;
+      console.error(`\n  Search Results (${total} hit(s))`);
       console.error(`  =======================`);
-      // The limit is for the reader; the result has every hit.
+      // The limit is for the reader; the result has up to 50 hits, or more if the reader asks for more.
       for (const hit of hits.slice(0, limit)) console.error(`    ${hit.id}  [${hit.score.toFixed(2)}]  ${hit.title}`);
       if (hits.length === 0) {
         console.error(`  No results. Try a different query or mode.`);
         console.error(`  Tip: use --mode hybrid for broader retrieval.`);
       }
-      return { query, mode: answer.mode, hits, total: hits.length };
+      return { query, mode: answer.mode, hits, total };
     },
   });
 

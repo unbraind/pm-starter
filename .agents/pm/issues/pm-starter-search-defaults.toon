@@ -6,13 +6,13 @@ status: closed
 priority: 2
 tags[2]: examples,sdk
 created_at: "2026-12-27T16:59:55.187Z"
-updated_at: "2026-12-27T16:59:57.375Z"
+updated_at: "2026-12-27T17:13:55.276Z"
 closed_at: "2026-12-27T16:59:56.654Z"
 completed_at: "2026-12-27T16:59:56.654Z"
 author: claude-orchestrator
 acceptance_criteria: Without --mode the workspace decides; the result has every hit with updated_at; blocked items are in focus when nothing is active
 repro_steps: Set search_default_mode to hybrid and run pm starter search without --mode
-resolution: The mode is passed on only when it is given; --limit shortens the printed list only; hits have updated_at; blocked_fallback counts as focus
+resolution: "The mode is passed on only when it is given; --limit shortens the printed list, the result has up to 50 hits or as many as asked for, and total counts all; hits have updated_at; blocked_fallback counts as focus"
 expected_result: The behaviour before the typed client
 actual_result: Tests with a real tracker cover each point
 close_reason: Defaults and complete results are back
