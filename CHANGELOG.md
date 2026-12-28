@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.28 - 2026-12-28
 
 ### Fixed
 
@@ -9,6 +9,10 @@
 ### Closed
 
 - Closed: starter search ignores the default mode of the workspace and shortens its result ([pm-starter-search-defaults](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-search-defaults.toon))
+
+### Dependencies
+
+- Bump the pm-toolchain group with 2 updates ([#303](https://github.com/unbraind/pm-starter/pull/303))
 
 ## 2026.12.27 - 2026-12-27
 
