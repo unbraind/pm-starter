@@ -26,7 +26,7 @@ const ci = workflow(".github/workflows/ci.yml");
 /** Check the release gate's direct npm stages without running the release gate. */
 function hasChangelogStage(script: string | undefined): boolean {
   const stages = script?.split("&&").map(stage =>
-    /^npm[ \t]+run[ \t]+([\w:-]+)$/u.exec(stage.trim())?.[1]) ?? [];
+    /^(?:npm[ \t]+run[ \t]+([\w:-]+)|(pm health) --strict-exit --require-merge-drivers)$/u.exec(stage.trim())?.slice(1).find(Boolean)) ?? [];
   return stages.every(Boolean) && stages.includes("changelog:check");
 }
 

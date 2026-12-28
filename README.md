@@ -9,7 +9,7 @@ Use this as a starting template for building your own extensions: copy the capab
 ## Installation
 
 ```bash
-pm install github.com/unbraind/pm-starter --project
+pm package install github.com/unbraind/pm-starter --project
 ```
 
 ## Capabilities
@@ -211,7 +211,7 @@ npm install
 npm run build
 
 # 4. Install locally
-pm install ./my-extension --project
+pm package install ./my-extension --project
 ```
 
 A copy also gets the quality gates of the template. `npm run lint` refuses explicit `any`, dynamic
