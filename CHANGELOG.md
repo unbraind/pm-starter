@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.29 - 2026-12-29
 
 ### Other
 
@@ -8,6 +8,10 @@
 - Apply Fleet CI v2 with quick PR gates and exhaustive deep validation ([pm-starter-ci-v2](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/tasks/pm-starter-ci-v2.toon)) (recorded late, declared release v2026.11.15)
 - Close delivered pm items and reserve in progress for active work (2026-10-24) ([pm-starter-n9nq](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-n9nq.toon)) (recorded late, declared release v2026.11.24)
 - Keep dependency bullets when a closed item covers a release window ([pm-starter-r1da](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/chores/pm-starter-r1da.toon)) (recorded late, declared release v2026.11.24)
+
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates ([#307](https://github.com/unbraind/pm-starter/pull/307))
 
 ## 2026.12.28 - 2026-12-28
 
