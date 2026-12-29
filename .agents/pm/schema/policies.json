@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "enforcement": "advise",
+  "policies": [
+    {
+      "id": "close-evidence",
+      "rule": {
+        "kind": "require_fields",
+        "fields": [
+          "resolution",
+          "actual_result"
+        ]
+      },
+      "subject": {
+        "statuses": [
+          "closed"
+        ]
+      },
+      "effect": "warn"
+    }
+  ]
+}
