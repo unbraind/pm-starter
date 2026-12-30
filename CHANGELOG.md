@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Test that packing installs no merge drivers ([pm-starter-artifact-prepare-test](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/tasks/pm-starter-artifact-prepare-test.toon))
+
 ## 2026.12.30 - 2026-12-30
 
 ### Dependencies
