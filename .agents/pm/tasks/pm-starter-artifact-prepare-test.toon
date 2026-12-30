@@ -1,0 +1,20 @@
+id: pm-starter-artifact-prepare-test
+title: Test that packing installs no merge drivers
+description: "The merge driver hook skips its work while npm packs or publishes. No test process ran that branch, although the coverage gate reports 100 percent."
+type: Task
+status: closed
+priority: 3
+tags: []
+created_at: "2026-12-30T11:20:42.748Z"
+updated_at: "2026-12-30T11:20:50.028Z"
+closed_at: "2026-12-30T11:20:48.803Z"
+completed_at: "2026-12-30T11:20:48.803Z"
+author: claude-orchestrator
+acceptance_criteria: A test runs this code and fails without it
+resolution: One test runs the hook as npm pack and as npm publish
+expected_result: No code left that no process ran
+actual_result: 11 tests of the file pass
+files[1]{path,scope}:
+  test/prepare-merge-driver.test.ts,project
+close_reason: Covered by a test
+body: ""
