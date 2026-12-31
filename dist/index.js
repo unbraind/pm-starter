@@ -105,6 +105,10 @@ export class CommandError extends Error {
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
+/** How many items match a search. pm before 2026.12.30 names the total only when there are more hits than it returned. */
+export function searchTotal(answer, returned) {
+    return answer.total ?? returned;
+}
 /**
  * Read a boolean option honoring both the kebab-case long flag and the
  * camelCase key the runtime may normalize it to (e.g. `--dry-run` -> `dryRun`).
@@ -489,8 +493,7 @@ function setupCommands(api) {
             // result is a SearchHit with its whole item; the short form has no fixed type.
             const answer = await trackerClient(ctx).search(query, { ...(mode ? { mode } : {}), ...(limit > 0 ? { limit: String(limit) } : {}), full: true });
             const hits = answer.items.map(({ item, score, matched_fields }) => ({ id: item.id, title: item.title, status: item.status, type: item.type, priority: item.priority, updated_at: item.updated_at, score, matched_fields }));
-            // pm names the total only when there are more hits than it returned.
-            const total = answer.total ?? hits.length;
+            const total = searchTotal(answer, hits.length);
             console.error(`\n  Search Results (${total} hit(s))`);
             console.error(`  =======================`);
             // Without a limit, ten lines are enough for a reader; the result has every hit that pm returned.

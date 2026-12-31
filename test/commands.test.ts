@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import type { ExtensionApi } from "@unbrained/pm-cli/sdk/authoring";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 
-import extension, { CommandError, EXIT_CODE } from "../index.ts";
+import extension, { CommandError, EXIT_CODE, searchTotal } from "../index.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -680,4 +680,9 @@ test("vector store query with absent limit uses default 5", () => {
   // limit is absent → ?? 5
   const result = api.vectorStore!.query({ query: "a", settings: {} });
   assert.ok(result.length <= 5, "should use default limit of 5");
+});
+
+test("the total of a search is the one pm names, or the number of hits when an older pm names none", () => {
+  assert.equal(searchTotal({ total: 60 }, 55), 60);
+  assert.equal(searchTotal({}, 3), 3);
 });
