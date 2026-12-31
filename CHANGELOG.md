@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Make the pm-starter README runnable from a fresh project ([pm-starter-readme-walk](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-readme-walk.toon))
+
 ## 2026.12.31 - 2026-12-31
 
 ### Other

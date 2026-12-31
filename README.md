@@ -1,15 +1,33 @@
 # pm-starter
 
-The CANONICAL scaffold for [pm-cli](https://github.com/unbraind/pm-cli) extensions. A single, heavily-commented `index.ts` demonstrates **all 9 SDK capability types** with small, SAFE, inert examples.
-
-Use this as a starting template for building your own extensions: copy the capability you need and delete the rest.
+pm-starter is the template for your own [pm](https://github.com/unbraind/pm-cli) extension. One commented `index.ts` shows
+all 9 capability types of the SDK with small examples that change nothing. Copy what you need and delete the rest: see
+[Creating a New Extension](#creating-a-new-extension).
 
 ---
 
 ## Installation
 
+To try the examples, open a new terminal (Bash or Zsh, on Windows Git Bash or WSL) in a folder outside any pm project and
+any Git repository, and use it for every shell block. The demo works as `agent-a`, so the first line drops your own pm
+settings in this terminal only.
+
 ```bash
-pm package install github.com/unbraind/pm-starter --project
+unset PM_PATH PM_AUTHOR PM_STARTER_HOOKS
+mkdir pm-starter-demo && cd pm-starter-demo &&
+  pm init demo --author agent-a --defaults --agent-guidance skip &&
+  pm package install npm:pm-starter --project
+```
+
+To repeat the guide, delete the `pm-starter-demo` folder it made, open a new terminal and start again with this block.
+
+This block creates a task and a plan with two steps for the commands below.
+
+```bash
+pm create Task "Fix the login page" --id login
+pm create Plan "Release 1.0" --id release
+pm plan add-step demo-release --step-title "Write the notes"
+pm plan add-step demo-release --step-title "Publish the package"
 ```
 
 ## Capabilities
@@ -56,8 +74,8 @@ pm starter demo --json
 ### `pm starter plan`
 Integrates with pm's agent-optimized plan workflow (`pm plan show`).
 ```bash
-pm starter plan pm-cli-website-6t9b          # show a plan summary
-pm starter plan pm-cli-website-6t9b --steps   # include per-step breakdown
+pm starter plan demo-release           # show a plan summary
+pm starter plan demo-release --steps   # include per-step breakdown
 ```
 
 ### `pm starter context`
@@ -70,18 +88,19 @@ pm starter context --depth deep   # deeper context
 ### `pm starter search`
 Integrates with pm's keyword/semantic/hybrid search (`pm search`).
 ```bash
-pm starter search authentication             # keyword search (default)
-pm starter search "bug fix" --mode hybrid   # hybrid search
-pm starter search deployment --mode semantic # semantic search
+pm starter search login                      # keyword search (default)
+pm starter search "login page" --mode hybrid # hybrid search
+pm starter search login --mode semantic      # semantic search
 ```
 
 ### `pm starter setup`
 Guided setup helper for scaffolding a new extension.
 ```bash
-pm starter setup --interactive                        # interactive wizard
 pm starter setup --name my-ext --capability commands # scaffold plan
 pm starter setup --name my-ext --capability commands,search,hooks
 ```
+
+`pm starter setup --interactive` prints the steps of a guided setup as a checklist.
 
 ### Importer / exporter command paths
 
@@ -105,8 +124,9 @@ compact typed receipts and an unsupported-mutation probe before either source re
 pm starter lab --capability commands --json
 pm starter lab --capability importers --json
 pm starter-lab export --json
-pm starter lab --operation mutate --json # typed refusal, exit 1
 ```
+
+`pm starter lab --operation mutate --json` shows a typed refusal and exits with 1.
 
 The command example counts statuses; the exporter returns deterministic byte/digest
 proof. Both use the injected SDK's certified complete read. The SDK exports
@@ -196,7 +216,7 @@ The starter demonstrates several patterns introduced or stabilized in the
 
 ## Creating a New Extension
 
-```bash
+```text
 # 1. Clone this repo (keep .github/workflows and test/support/depth.ts)
 git clone https://github.com/unbraind/pm-starter.git my-extension
 cd my-extension
@@ -210,8 +230,9 @@ cd my-extension
 npm install
 npm run build
 
-# 4. Install locally
-pm package install ./my-extension --project
+# 4. Install it, in the folder of a pm project without pm-starter:
+#    the copy has the same command names until you rename them
+pm package install <path to my-extension> --project
 ```
 
 A copy also gets the quality gates of the template. `npm run lint` refuses explicit `any`, dynamic
@@ -322,14 +343,7 @@ older blunt `pm history-repair --all` remains available as a lower-level primiti
 
 The shared demo/export/search reader requests `pm list --status all --full --include-body --no-truncate --strict-read --json`. Full projection and no truncation preserve complete item bodies and rows beyond the CLI's default output budget; strict reads and completeness receipts keep malformed or partial trackers as failures.
 
-Fresh clones install the managed GitHub extension before a read-only preview:
-
-```sh
-npx pm package install npm:pm-github@2026.10.4 --project
-npx pm github sync --repo unbraind/pm-starter --dry-run
-```
-
-This does not enable scheduled sync. See `docs/certification-2026.10.4.md` for validation and copied-real-tracker evidence. Whole-executable and statement coverage remains tracked in `pm-starter-puy5`.
+See `docs/certification-2026.10.4.md` for validation and copied-real-tracker evidence. Whole-executable and statement coverage remains tracked in `pm-starter-puy5`.
 
 ## Failure-first task recipes
 
