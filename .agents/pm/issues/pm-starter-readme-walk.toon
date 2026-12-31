@@ -1,0 +1,21 @@
+id: pm-starter-readme-walk
+title: Make the pm-starter README runnable from a fresh project
+description: The guide installed from GitHub and showed a plan whose id exists only in another project; the help of the command named the same id. The steps for a new extension installed ./my-extension from inside my-extension. The preview of the issue sync pinned a version from October.
+type: Issue
+status: closed
+priority: 2
+tags[1]: first-use
+created_at: "2026-12-31T17:57:25.577Z"
+updated_at: "2026-12-31T17:57:32.792Z"
+closed_at: "2026-12-31T17:57:32.763Z"
+completed_at: "2026-12-31T17:57:32.763Z"
+author: claude-orchestrator
+acceptance_criteria: Every shell block of the README runs in a fresh project and shows something; no example names an id that a reader does not have.
+resolution: One setup from npm; demo-release in the README and in the help of pm starter plan; the interactive and the refused example are text; the install step of a new extension names the folder of the project.
+expected_result: A new user sees every example with real items.
+actual_result: "Walk with the packed build and without an author in the shell: 0 failures, last block 11. The plan command prints both steps."
+files[2]{path,scope}:
+  index.ts,project
+  README.md,project
+close_reason: The guide creates a task and a plan with two steps and uses them in the later blocks; the walk went from 3 failures to none.
+body: ""

@@ -428,9 +428,9 @@ function setupCommands(api: ExtensionApi): void {
     description: "Show a plan item and its steps using `pm plan show`.",
     intent: "demonstrate integration with pm's plan workflow",
     examples: [
-      "pm starter plan pm-cli-website-6t9b",
-      "pm starter plan pm-cli-website-6t9b --steps",
-      "pm starter plan pm-cli-website-6t9b --json",
+      "pm starter plan demo-release",
+      "pm starter plan demo-release --steps",
+      "pm starter plan demo-release --json",
     ],
     failure_hints: [
       "Provide a valid plan item ID: pm starter plan <id>.",
@@ -449,7 +449,7 @@ function setupCommands(api: ExtensionApi): void {
         throw new CommandError(
           "pm starter plan: a plan item ID is required.\n" +
             "  Usage: pm starter plan <id>\n" +
-            "  Example: pm starter plan pm-cli-website-6t9b\n" +
+            "  Example: pm starter plan demo-release\n" +
             "  Tip: create a plan with `pm plan create --title \"My plan\"`.",
           EXIT_CODE.USAGE,
         );
