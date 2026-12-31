@@ -100,7 +100,7 @@ pm starter setup --name my-ext --capability commands # scaffold plan
 pm starter setup --name my-ext --capability commands,search,hooks
 ```
 
-`pm starter setup --interactive` asks for the name and the capabilities.
+`pm starter setup --interactive` prints the steps of a guided setup as a checklist.
 
 ### Importer / exporter command paths
 
@@ -230,7 +230,8 @@ cd my-extension
 npm install
 npm run build
 
-# 4. Install it, in the folder of a pm project
+# 4. Install it, in the folder of a pm project without pm-starter:
+#    the copy has the same command names until you rename them
 pm package install <path to my-extension> --project
 ```
 
