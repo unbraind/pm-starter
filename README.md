@@ -99,7 +99,7 @@ pm starter search "login page" --mode hybrid
 pm starter search login --mode semantic
 ```
 
-Search defaults to keyword mode.
+Search uses the workspace's default mode. Pass `--mode keyword` to select keyword search explicitly.
 
 ### `pm starter setup`
 Guided setup helper for scaffolding a new extension.
