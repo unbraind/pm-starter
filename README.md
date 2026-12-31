@@ -67,38 +67,48 @@ pm starter summary --verbose
 
 ### `pm starter demo`
 ```bash
-pm starter demo            # structured payload reshaped by the starter renderer
+pm starter demo
 pm starter demo --json
 ```
+
+The starter renderer reshapes the demo's structured output.
 
 ### `pm starter plan`
 Integrates with pm's agent-optimized plan workflow (`pm plan show`).
 ```bash
-pm starter plan demo-release           # show a plan summary
-pm starter plan demo-release --steps   # include per-step breakdown
+pm starter plan demo-release
+pm starter plan demo-release --steps
 ```
+
+The default output summarizes the plan, and `--steps` adds a breakdown by step.
 
 ### `pm starter context`
 Integrates with pm's token-efficient project context snapshot (`pm context`).
 ```bash
-pm starter context                # compact context snapshot
-pm starter context --depth deep   # deeper context
+pm starter context
+pm starter context --depth deep
 ```
+
+The default output is a compact context snapshot.
 
 ### `pm starter search`
 Integrates with pm's keyword/semantic/hybrid search (`pm search`).
 ```bash
-pm starter search login                      # keyword search (default)
-pm starter search "login page" --mode hybrid # hybrid search
-pm starter search login --mode semantic      # semantic search
+pm starter search login
+pm starter search "login page" --mode hybrid
+pm starter search login --mode semantic
 ```
+
+Search defaults to keyword mode.
 
 ### `pm starter setup`
 Guided setup helper for scaffolding a new extension.
 ```bash
-pm starter setup --name my-ext --capability commands # scaffold plan
+pm starter setup --name my-ext --capability commands
 pm starter setup --name my-ext --capability commands,search,hooks
 ```
+
+The setup command prints a scaffolding plan.
 
 `pm starter setup --interactive` prints the steps of a guided setup as a checklist.
 
@@ -107,9 +117,11 @@ pm starter setup --name my-ext --capability commands,search,hooks
 `registerImporter("starter-demo")` and `registerExporter("starter-demo")` auto-create:
 
 ```bash
-pm starter-demo import     # inert dry-run preview
-pm starter-demo export     # read-only JSON dump of items
+pm starter-demo import
+pm starter-demo export
 ```
+
+The importer is a dry-run preview, and the exporter returns a read-only JSON dump of items.
 
 > Human-facing commands are namespaced under `pm starter …` while the
 > importer/exporter live under `pm starter-demo …` so the two command paths never
