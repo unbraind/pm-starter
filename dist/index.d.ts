@@ -31,6 +31,10 @@ export declare class CommandError extends Error {
     exitCode: number;
     constructor(message: string, exitCode?: number);
 }
+/** How many items match a search. pm before 2026.12.30 names the total only when there are more hits than it returned. */
+export declare function searchTotal(answer: {
+    total?: number;
+}, returned: number): number;
 /**
  * Read a boolean option honoring both the kebab-case long flag and the
  * camelCase key the runtime may normalize it to (e.g. `--dry-run` -> `dryRun`).
