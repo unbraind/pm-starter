@@ -750,7 +750,8 @@ function setupSchema(api) {
 function setupImportExport(api) {
     // Declare every option that an importer or exporter reads, in the `flags` of its
     // third argument. Without them pm takes `--file data.json` for two arguments and
-    // refuses it, and neither `--help` nor `pm contracts` shows the option.
+    // refuses it, and neither `--help` nor `pm contracts` shows the option. Declared
+    // flags need "schema" in the manifest, next to "importers".
     api.registerExporter("starter-lab", runExportLaboratory, {
         description: "Run the read-only importers laboratory and return the size and digest of its export.",
         examples: ["pm starter-lab export --json", "pm starter-lab export --operation mutate --json"],

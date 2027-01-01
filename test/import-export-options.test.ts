@@ -24,11 +24,15 @@ test("importer and exporters take their options with a space and with =, show th
     assert.equal(refused.status, 1, refused.stderr);
     assert.equal((JSON.parse(refused.stdout) as { code: string }).code, "laboratory_refused");
   }
+  const invalid = JSON.parse(pm("starter-lab", "export", "--operation", "delete", "--json").stdout) as { remediation: string };
+  assert.match(invalid.remediation, /^Use --operation read\|mutate;/, "the remedy works for the exporter too");
   const compact = pm("starter-demo", "export", "--compact");
   assert.equal(compact.status, 0, compact.stderr);
   const [line] = compact.stdout.split("\n");
   assert.deepEqual((JSON.parse(line!) as { title: string }[]).map(({ title }) => title), ["Option probe"]);
-  assert.match(pm("starter-demo", "export").stdout, /^\[\n {2}\{\n/, "indented without the option, as before");
+  const indented = pm("starter-demo", "export");
+  assert.equal(indented.status, 0, indented.stderr);
+  assert.match(indented.stdout, /^\[\n {2}\{\n/, "indented without the option, as before");
 
   for (const [command, expected] of Object.entries({
     "starter-demo import": [["--file", "string", "path"], ["--url", "string", "url"]],

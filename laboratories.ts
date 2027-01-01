@@ -126,7 +126,7 @@ export async function runLaboratoryCommand(
   const operation = ctx.options.operation ?? "read";
   if ((capability !== "commands" && capability !== "importers") || (operation !== "read" && operation !== "mutate")) {
     return { ok: false, exit_code: 2, code: "invalid_request",
-      remediation: "Use --capability commands|importers and --operation read|mutate." };
+      remediation: "Use --operation read|mutate; starter lab also takes --capability commands|importers." };
   }
   if (!ctx.sdk) {
     return { ok: false, exit_code: 2, code: "sdk_unavailable",

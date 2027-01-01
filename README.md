@@ -48,8 +48,8 @@ maps to one or more `register*`/`hooks.*` calls on the `ExtensionApi`.
 | 9 | **services** | `registerService` | Pass-through override of the `output_format` core service |
 
 > **Flags:** the demo commands declare typed `flags`, and `registerFlags("list", …)`
-> adds an inert `--starter-tag` flag to the native `list` command. Flag registration
-> is part of the **commands** capability — it does not need its own manifest entry.
+> adds an inert `--starter-tag` flag to the native `list` command. Keep
+> `schema` in the manifest when you declare flags, also those of an importer or exporter: pm refuses to load them without it.
 
 ## Commands
 
