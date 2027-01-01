@@ -14,6 +14,9 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import type { TestContext } from "node:test";
+
+import { PmClient } from "@unbrained/pm-cli/sdk";
 
 /** Repository root that owns the package manifest and the pinned pm host. */
 const packageRoot = resolve(import.meta.dirname, "..", "..");
@@ -43,6 +46,22 @@ export function installPackagedExtension(pmRoot: string): SpawnSyncReturns<strin
   } finally {
     rmSync(archiveDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Create a plain tracker in a scratch directory that is removed after the test.
+ *
+ * @param t - Test that owns the directory.
+ * @param prefix - Start of the directory name.
+ * @returns The directory, the tracker root inside it and a client without extensions.
+ */
+export async function scratchTracker(t: TestContext, prefix: string): Promise<{ scratch: string; pmRoot: string; client: PmClient }> {
+  const scratch = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const pmRoot = join(scratch, ".agents/pm");
+  const client = new PmClient({ pmRoot, noExtensions: true });
+  await client.init("demo", { defaults: true, mergeFence: false, agentGuidance: "skip" });
+  return { scratch, pmRoot, client };
 }
 
 /**
