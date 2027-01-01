@@ -49,7 +49,7 @@ maps to one or more `register*`/`hooks.*` calls on the `ExtensionApi`.
 
 > **Flags:** the demo commands declare typed `flags`, and `registerFlags("list", …)`
 > adds an inert `--starter-tag` flag to the native `list` command. Keep
-> `schema` in the manifest when you declare flags, also those of an importer or exporter: pm refuses to load them without it.
+> `schema` in the manifest when you declare flags, including those of an importer or exporter; pm refuses to load the extension without it.
 
 ## Commands
 

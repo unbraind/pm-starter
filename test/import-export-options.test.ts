@@ -24,8 +24,9 @@ test("importer and exporters take their options with a space and with =, show th
     assert.equal(refused.status, 1, refused.stderr);
     assert.equal((JSON.parse(refused.stdout) as { code: string }).code, "laboratory_refused");
   }
-  const invalid = JSON.parse(pm("starter-lab", "export", "--operation", "delete", "--json").stdout) as { remediation: string };
-  assert.match(invalid.remediation, /^Use --operation read\|mutate;/, "the remedy works for the exporter too");
+  const invalid = pm("starter-lab", "export", "--operation", "delete", "--json");
+  assert.equal(invalid.status, 2, invalid.stderr);
+  assert.match((JSON.parse(invalid.stdout) as { remediation: string }).remediation, /^Use --operation read\|mutate;/, "the remedy works for the exporter too");
   const compact = pm("starter-demo", "export", "--compact");
   assert.equal(compact.status, 0, compact.stderr);
   const [line] = compact.stdout.split("\n");
