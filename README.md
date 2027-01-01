@@ -48,8 +48,8 @@ maps to one or more `register*`/`hooks.*` calls on the `ExtensionApi`.
 | 9 | **services** | `registerService` | Pass-through override of the `output_format` core service |
 
 > **Flags:** the demo commands declare typed `flags`, and `registerFlags("list", …)`
-> adds an inert `--starter-tag` flag to the native `list` command. Flag registration
-> is part of the **commands** capability — it does not need its own manifest entry.
+> adds an inert `--starter-tag` flag to the native `list` command. Keep
+> `schema` in the manifest when you declare flags, including those of an importer or exporter; pm refuses to load the extension without it.
 
 ## Commands
 
@@ -117,11 +117,13 @@ The setup command prints a scaffolding plan.
 `registerImporter("starter-demo")` and `registerExporter("starter-demo")` auto-create:
 
 ```bash
-pm starter-demo import
+pm starter-demo import --file data.json
 pm starter-demo export
+pm starter-demo export --compact
 ```
 
-The importer is a dry-run preview, and the exporter returns a read-only JSON dump of items.
+The importer is a dry-run preview that only names its source, and the exporter prints a read-only JSON dump of items.
+Declare each option that your importer or exporter reads, as `index.ts` does: pm refuses `--file data.json` otherwise.
 
 > Human-facing commands are namespaced under `pm starter …` while the
 > importer/exporter live under `pm starter-demo …` so the two command paths never

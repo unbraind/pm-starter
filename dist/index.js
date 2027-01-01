@@ -223,6 +223,8 @@ async function readPmItemsOrFail(ctx) {
 // collide with the importer/exporter command paths (`pm starter-demo ...`).
 // `greet` and `summary` are kept for backward compatibility.
 // ---------------------------------------------------------------------------
+/** The option that `starter lab` and its exporter `starter-lab export` both read. */
+const LAB_OPERATION_FLAG = { long: "--operation", value_name: "operation", type: "string", description: "read (default) or mutate (intentional refusal)." };
 /**
  * Register the `pm starter ...` demo commands onto the extension API.
  *
@@ -281,7 +283,7 @@ function setupCommands(api) {
         description: "Run one read-only capability laboratory on directory and synthetic remote adapters.",
         flags: [
             { long: "--capability", value_name: "capability", type: "string", description: "commands (default) or importers; one extension capability per exercise." },
-            { long: "--operation", value_name: "operation", type: "string", description: "read (default) or mutate (intentional refusal)." },
+            LAB_OPERATION_FLAG,
         ],
         failure_hints: ["Use --capability commands or importers with --operation read; initialize the tracker with pm init."],
         run: runLaboratoryCommand,
@@ -746,7 +748,15 @@ function setupSchema(api) {
  * @param api - The extension API surface passed to `activate`.
  */
 function setupImportExport(api) {
-    api.registerExporter("starter-lab", runExportLaboratory);
+    // Declare every option that an importer or exporter reads, in the `flags` of its
+    // third argument. Without them pm takes `--file data.json` for two arguments and
+    // refuses it, and neither `--help` nor `pm contracts` shows the option. Declared
+    // flags need "schema" in the manifest, next to "importers".
+    api.registerExporter("starter-lab", runExportLaboratory, {
+        description: "Run the read-only importers laboratory and return the size and digest of its export.",
+        examples: ["pm starter-lab export --json", "pm starter-lab export --operation mutate --json"],
+        flags: [LAB_OPERATION_FLAG],
+    });
     // DEMO: registerImporter — `pm starter-demo import`.
     // Inert by design: it describes what a real importer WOULD do and returns a
     // dry-run-style summary. Swap the body for real parse + `pm create` calls.
@@ -755,6 +765,13 @@ function setupImportExport(api) {
         console.error(`[pm-starter] DEMO importer: would import from ${source}. ` +
             "This reference importer is inert — implement parse + `pm create` here.");
         return { imported: 0, dryRun: true, source };
+    }, {
+        description: "Name the source that an import would read (inert demo).",
+        examples: ["pm starter-demo import --file data.json", "pm starter-demo import --url https://example.com/data.json"],
+        flags: [
+            { long: "--file", value_name: "path", type: "string", description: "File that a real importer would read." },
+            { long: "--url", value_name: "url", type: "string", description: "Address that a real importer would read when there is no --file." },
+        ],
     });
     // DEMO: registerExporter — `pm starter-demo export`.
     // Read-only: serializes the current items to a compact JSON payload and
@@ -767,8 +784,13 @@ function setupImportExport(api) {
             type: i.type,
             status: i.status,
         }));
-        console.log(JSON.stringify(payload, null, 2));
+        console.log(JSON.stringify(payload, null, optionEnabled(ctx.options, "compact") ? 0 : 2));
         return { exported: payload.length, format: "json" };
+    }, {
+        description: "Print the id, title, type and status of every item as JSON.",
+        examples: ["pm starter-demo export", "pm starter-demo export --compact"],
+        // pm refuses an unknown option only on a command that declares at least one.
+        flags: [{ long: "--compact", type: "boolean", description: "Print the JSON on one line." }],
     });
 }
 // ---------------------------------------------------------------------------

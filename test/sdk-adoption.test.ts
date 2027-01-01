@@ -45,6 +45,9 @@ test("host SDK reads complete full bodies and terminal items without pm or git, 
     assert.equal(exported.exitCode, undefined);
     assert.deepEqual(exported.result, { exported: 3, format: "json" });
     assert.deepEqual(JSON.parse(output.join("\n")), rows.items.map(({ id, title, type, status }) => ({ id, title, type, status })));
+    const [indented] = output.splice(0);
+    await ext.runExporter({ exporter: "starter-demo", options: { compact: true }, pmRoot });
+    assert.deepEqual(output, [JSON.stringify(JSON.parse(indented!))]);
   } finally { console.log = savedLog; }
   assert.equal(fingerprint(pmRoot), before);
 });

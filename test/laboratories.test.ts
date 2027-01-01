@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { fingerprint } from "../scripts/tracker-fingerprint.ts";
 import { harness, nativeTracker } from "./support/tracker.ts";
-import { installedHost } from "./support/extension-install.ts";
+import { installedHost, scratchTracker } from "./support/extension-install.ts";
 import {
   createDirectoryLaboratoryAdapter, createSyntheticRemoteLaboratoryAdapter, executeCapabilityLaboratory, runExportLaboratory,
   runCapabilityLaboratory, runLaboratoryCommand,
@@ -95,11 +93,7 @@ test("both executable capabilities keep certified backend receipts identical wit
 });
 
 test("packaged CLI executes and refuses in a plain tracker with no Git executable", async (t) => {
-  const scratch = mkdtempSync(join(tmpdir(), "starter-lab-cli-"));
-  t.after(() => rmSync(scratch, { recursive: true, force: true }));
-  const pmRoot = join(scratch, ".agents/pm");
-  const client = new PmClient({ pmRoot, noExtensions: true });
-  await client.init("lab", { defaults: true, mergeFence: false, agentGuidance: "skip" });
+  const { scratch, pmRoot, client } = await scratchTracker(t, "starter-lab-cli-");
   await client.create({ title: "CLI probe", type: "Task" });
   const pm = installedHost(scratch, pmRoot);
   const before = fingerprint(pmRoot);

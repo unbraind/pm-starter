@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The importer and the exporters of the template take their options only with an equals sign ([pm-starter-exporter-options](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-exporter-options.toon))
+
 ## 2027.1.1 - 2027-01-01
 
 ### Fixed

@@ -1,0 +1,28 @@
+id: pm-starter-exporter-options
+title: The importer and the exporters of the template take their options only with an equals sign
+description: "pm starter-demo import --file data.json and pm starter-lab export --operation mutate end with exit code 2 and \"Too many arguments\", because the registrations declare no options. Authors who copy the template get the same fault. Help and contracts list no option, and unknown options are ignored."
+type: Issue
+status: closed
+priority: 2
+tags[1]: first-use
+created_at: "2027-01-01T11:14:55.424Z"
+updated_at: "2027-01-01T11:23:04.033Z"
+closed_at: "2027-01-01T11:23:02.726Z"
+completed_at: "2027-01-01T11:23:02.726Z"
+author: claude-orchestrator
+estimated_minutes: 45
+acceptance_criteria: "starter-lab export, starter-demo export and starter-demo import declare each option that they read; the options work with a space and with =, are listed by --help and pm contracts, and an unknown option is refused. A comment in index.ts says why the declaration is needed."
+resolution: "The registrations declare --operation, --file and --url; starter-demo export got --compact, because pm refuses unknown options only on a command that declares one."
+expected_result: pm starter-demo import --file data.json names data.json as its source.
+actual_result: "Exit code 2: Too many arguments for extension command 'starter-demo import': data.json."
+files[6]{path,scope}:
+  index.ts,project
+  README.md,project
+  test/import-export-options.test.ts,project
+  test/laboratories.test.ts,project
+  test/sdk-adoption.test.ts,project
+  test/support/extension-install.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/import-export-options.test.ts,project,600,claude-orchestrator,"2027-01-01T11:15:15.590Z",local_mutation,fix/declared-options
+close_reason: The three commands take their options in both forms from the packed package in an empty project; the new test fails with the build of main; 75 tests of the eight affected files pass.
+body: ""
