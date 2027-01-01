@@ -973,7 +973,7 @@ function setupFlags(api) {
 const defineExtension = (module) => module;
 export default defineExtension({
     name: "pm-starter",
-    version: "2026.12.31",
+    version: "2027.1.1",
     activate(api) {
         // Register every capability group. Each helper is defensive enough to be
         // safely deleted when you fork this scaffold for a real extension.

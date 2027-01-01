@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2027.1.1 - 2027-01-01
 
 ### Fixed
 
 - Make the pm-starter README runnable from a fresh project ([pm-starter-readme-walk](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-readme-walk.toon))
+
+### Dependencies
+
+- Bump jscpd ([#318](https://github.com/unbraind/pm-starter/pull/318))
 
 ## 2026.12.31 - 2026-12-31
 
