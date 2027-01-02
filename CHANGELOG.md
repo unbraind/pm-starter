@@ -1,10 +1,12 @@
 # Changelog
 
-## 2027.1.2 - 2027-01-02
+## Unreleased
 
 ### Added
 
 - Require pm 2027.1.2 and verify all histories in one call, so the demo ends in a tracker with thousands of items ([pm-starter-verify-many](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/features/pm-starter-verify-many.toon))
+
+## 2027.1.2 - 2027-01-02
 
 ### Fixed
 
