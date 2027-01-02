@@ -67,9 +67,9 @@ export type PmReadOutcome = {
  * Read the whole tracker through the host SDK, preserving explicit failure.
  *
  * listAllComplete uses certifyCompleteListResult for strict, full, unbounded
- * delivery. A fresh verified history read checks each item against its durable
- * stream before any row reaches a command or exporter. History's verification
- * delegates to verifyHistoryEntries, rather than trusting the cached event index.
+ * delivery. One call checks each item against its durable stream before any row
+ * reaches a command or exporter. It reads every byte and replays only records that
+ * no earlier check verified, so it stays fast in a tracker with thousands of items.
  * No runtime SDK import or pm/git subprocess is required.
  */
 export declare function readPmItems(ctx: Pick<CommandHandlerContext, "sdk">): Promise<PmReadOutcome>;

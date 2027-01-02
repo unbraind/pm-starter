@@ -200,7 +200,7 @@ export async function runConsumerCommand(ctx) {
     if (!parseConsumerRequest(input))
         return refusal("invalid_request", "Use --mode producer|output, --page-size 1..128, --page-tokens 256..8192, --token-budget 256..10000000, --max-pages 1..16 and an emitted JSON checkpoint.");
     if (!ctx.sdk)
-        return refusal("sdk_unavailable", "Use a pm host that injects ctx.sdk (pm-cli >=2026.10.20).");
+        return refusal("sdk_unavailable", "Use a pm host that injects ctx.sdk (pm-cli >=2027.1.2).");
     const controller = new AbortController();
     /** Finish the current read, account its budget and return the last admission boundary. */
     const cancel = () => { controller.abort(); };

@@ -106,7 +106,7 @@ This package adds neither a snapshot store nor another pagination layer.
 | `cursor_rejected` + `native_code` | Native cursor/snapshot refusal; retain evidence, then restart without checkpoint. Do not silently skip or reset it. |
 | `wrong_source` | Use the original tracker connection or explicitly start a new task. |
 | `invalid_request` | Correct the bounded schema; no native reads ran. CLI exits 2. |
-| `sdk_unavailable` | Use an injected SDK host (2026.10.20+). CLI exits 2. |
+| `sdk_unavailable` | Use an injected SDK host (2027.1.2+). CLI exits 2. |
 | `source_unavailable`, `contract_unavailable` | Restore readable canonical source/host contracts; no unvalidated page was admitted. |
 | `observer_failed` | The observer failed after admission; resume the returned checkpoint and reconcile your own external effects. |
 

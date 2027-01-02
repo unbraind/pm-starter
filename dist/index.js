@@ -186,21 +186,19 @@ function trackerClient(ctx) {
  * Read the whole tracker through the host SDK, preserving explicit failure.
  *
  * listAllComplete uses certifyCompleteListResult for strict, full, unbounded
- * delivery. A fresh verified history read checks each item against its durable
- * stream before any row reaches a command or exporter. History's verification
- * delegates to verifyHistoryEntries, rather than trusting the cached event index.
+ * delivery. One call checks each item against its durable stream before any row
+ * reaches a command or exporter. It reads every byte and replays only records that
+ * no earlier check verified, so it stays fast in a tracker with thousands of items.
  * No runtime SDK import or pm/git subprocess is required.
  */
 export async function readPmItems(ctx) {
     if (!ctx.sdk)
-        return { ok: false, reason: "This read requires a pm host with ctx.sdk (pm-cli >=2026.10.20)." };
+        return { ok: false, reason: "This read requires a pm host with ctx.sdk (pm-cli >=2027.1.2)." };
     try {
         const result = await ctx.sdk.client.listAllComplete({ includeBody: true });
-        for (const item of result.items) {
-            const history = await ctx.sdk.client.run("history", { id: item.id, options: { verify: true, compact: true } });
-            if (readPath(history, "verification", "ok") !== true) {
-                return { ok: false, reason: `history integrity verification failed for ${item.id}` };
-            }
+        const { ok, findings } = await ctx.sdk.client.verifyItemHistories({ ids: result.items.map(({ id }) => id) });
+        if (!ok) {
+            return { ok: false, reason: `history integrity verification failed: ${findings[0].path} (${findings[0].code})` };
         }
         return { ok: true, items: result.items };
     }
@@ -355,7 +353,7 @@ function setupCommands(api) {
         intent: "demonstrate a command result flowing through a custom renderer",
         examples: ["pm starter demo", "pm starter demo --json"],
         failure_hints: [
-            "The demo uses host SDK complete reads and verified history; initialize the workspace and use pm-cli >=2026.10.20.",
+            "The demo uses host SDK complete reads and verified history; initialize the workspace and use pm-cli >=2027.1.2.",
         ],
         async run(ctx) {
             const items = await readPmItemsOrFail(ctx);

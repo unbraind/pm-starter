@@ -1,7 +1,7 @@
 {
   "package": "pm-starter",
   "auditedMain": "af1722d8414ddeb016fc8a4e8a91732c1ca04f9f",
-  "requiredFloor": "2026.8.18",
+  "requiredFloor": "2027.1.2",
   "previousFloors": {
     "manifest": "2026.8.15",
     "peer": ">=2026.8.15",
@@ -582,6 +582,18 @@
       "previous": "2026.7.6",
       "sha256": "c455dbda90d6f5aff55b23517683376ea6ab74d4a1540f3f8274590b1687c47e",
       "previousSha256": "0d6e446cf93a0f0660ce4e21943adf1e0c21381010ef67369f40cc9834b8d158"
+    },
+    {
+      "kind": "member",
+      "module": "PmClient",
+      "name": "verifyItemHistories",
+      "uses": [
+        "index.ts:249"
+      ],
+      "first": "2027.1.2",
+      "previous": "2027.1.1",
+      "sha256": "9353f5ae0610ec06737205e37d700d3a38ff4459f0eec3a445c121c342a9fb1f",
+      "previousSha256": "2ecfde5e7f75c09e5cb764325e88d5a19663a2be5509ac12f59c8222080c66ec"
     },
     {
       "kind": "member",

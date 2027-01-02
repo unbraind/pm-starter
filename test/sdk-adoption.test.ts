@@ -78,7 +78,7 @@ test("fresh verified history refuses corruption after SDK event-index and comple
   assert.equal(corrupt.length, original.length, "same-size corruption defeats size-only cache checks");
   writeFileSync(historyPath, corrupt);
   const result = await readPmItems({ sdk });
-  assert.deepEqual(result, { ok: false, reason: `history integrity verification failed for ${item.id}` });
+  assert.deepEqual(result, { ok: false, reason: `history integrity verification failed: history/${item.id}.jsonl (history_chain_invalid)` });
   await assertCallersRefuse(pmRoot, sdk, /history integrity/);
   assert.equal(readFileSync(historyPath, "utf8"), corrupt, "failed read never repairs history");
 });

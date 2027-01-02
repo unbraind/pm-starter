@@ -140,7 +140,7 @@ export async function runFailureFirstRecipes(host, input = {}) {
 export async function runFailureFirstCommand(ctx) {
     const input = Object.hasOwn(ctx.options, "recipe") ? { recipe: ctx.options.recipe } : {};
     if (!ctx.sdk)
-        return refused("sdk_unavailable", "Use a pm host that injects ctx.sdk (pm-cli >=2026.10.20).", 2);
+        return refused("sdk_unavailable", "Use a pm host that injects ctx.sdk (pm-cli >=2027.1.2).", 2);
     return runFailureFirstRecipes(ctx.sdk, input);
 }
 //# sourceMappingURL=recipes.js.map

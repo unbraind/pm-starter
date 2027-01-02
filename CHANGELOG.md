@@ -2,6 +2,10 @@
 
 ## 2027.1.2 - 2027-01-02
 
+### Added
+
+- Require pm 2027.1.2 and verify all histories in one call, so the demo ends in a tracker with thousands of items ([pm-starter-verify-many](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/features/pm-starter-verify-many.toon))
+
 ### Fixed
 
 - The importer and the exporters of the template take their options only with an equals sign ([pm-starter-exporter-options](https://github.com/unbraind/pm-starter/blob/main/.agents/pm/issues/pm-starter-exporter-options.toon))
