@@ -1,0 +1,34 @@
+id: pm-starter-verify-many
+title: "Require pm 2027.1.2 and verify all histories in one call, so the demo ends in a tracker with thousands of items"
+description: "The demo command and the exporter verify the history of each item before they show a row. They ran the history command once for each item, and it replayed each history in full. With 3,700 items pm starter demo did not end within 60 seconds. New packages start from this template, so they copied the loop. pm 2027.1.2 has PmClient.verifyItemHistories, which checks all items in one call and replays only new records."
+type: Feature
+status: closed
+priority: 2
+tags[1]: performance
+created_at: "2027-01-02T08:01:36.706Z"
+updated_at: "2027-01-02T08:19:00.139Z"
+closed_at: "2027-01-02T08:01:51.662Z"
+completed_at: "2027-01-02T08:01:51.662Z"
+author: claude-orchestrator
+acceptance_criteria: "The demo and the exporter end within 15 CPU seconds in a tracker with 3,700 items. A damaged history still refuses the read and names the file. The inventory of SDK functions has the new one with its first version."
+resolution: "readPmItems asks the client once for all histories, and the refusal names the file and what is wrong. The minimum is pm 2027.1.2."
+expected_result: "The demo and the exporter end within 15 CPU seconds with 3,700 items. A damaged history refuses the read and names the file. The inventory has the new function with its first version."
+actual_result: 12 CPU seconds each. The refusal names history/ID.jsonl and history_chain_invalid. The inventory has verifyItemHistories with 2027.1.2.
+files[13]{path,scope}:
+  docs/cancellation-safe-consumer.md,project
+  docs/capability-laboratories.md,project
+  docs/sdk-floor.json,project
+  docs/sdk-floor.md,project
+  index.ts,project
+  laboratories.ts,project
+  manifest.json,project
+  package-lock.json,project
+  package.json,project
+  paginated-consumer.ts,project
+  README.md,project
+  recipes.ts,project
+  test/sdk-adoption.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/sdk-adoption.test.ts test/sdk-floor.test.ts,project,claude-orchestrator,"2027-01-02T08:01:50.814Z",local_mutation,perf/verify-many
+close_reason: "In a copy of the public tracker of pm with 3,700 items, pm starter demo takes 12 CPU seconds. Before, it was stopped after 60. The tests for a damaged history of the same size, an unreadable item and an unchanged tracker pass. The archive of pm 2027.1.1 has no verifyItemHistories, and that of 2027.1.2 has it."
+body: ""

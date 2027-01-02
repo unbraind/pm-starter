@@ -154,7 +154,7 @@ acceptance is a separate concern. A changing source fails parity explicitly.
 All starter commands, the paginated consumer, the read-only exporters, both laboratories and the failure-first
 recovery recipes work in a plain initialized tracker with no Git executable. Creating or running a laboratory needs
 no repository. Cloning the starter and repository release/changelog automation need
-Git. Laboratory commands require a host that injects the SDK (tested with 2026.10.20)
+Git. Laboratory commands require a host that injects the SDK (pm-cli >=2027.1.2)
 and return an actionable refusal when it is absent.
 
 ## Architecture
@@ -187,15 +187,14 @@ re-implemented locally rather than imported from the SDK.
 `starter demo` and `starter-demo export` use `ctx.sdk.client.listAllComplete`
 with full bodies, including closed and canceled items. The SDK calls
 `certifyCompleteListResult` itself: there is no external JSON envelope parser
-or local completeness policy left in this package. Both commands then call the
-SDK history action with `verify: true` for each item. That action reads fresh
-history and uses `verifyHistoryEntries`, including comparison with the current
-item, before returning a verification receipt. A cached event index is never
-accepted as integrity evidence. These reads work without `pm` or `git` on PATH.
+or local completeness policy left in this package. Both commands then call
+`verifyItemHistories` once for all items. It reads every byte of each history,
+compares the newest record with the current item, and replays only records that no
+earlier check verified. A cached event index is never accepted as integrity evidence. These reads work without `pm` or `git` on PATH.
 
-Install and activation require pm-cli >=2026.8.18, the first published stable
-release with `PmClient.listAllComplete`. The development SDK remains pinned to
-2026.10.20. See the [published API inventory](docs/sdk-floor.md) for every used
+Install and activation require pm-cli >=2027.1.2, the first published stable
+release with `PmClient.verifyItemHistories`, which checks the histories of all items
+in one call and replays only new records. See the [published API inventory](docs/sdk-floor.md) for every used
 capability and its first-release artifact evidence. Hosts without SDK injection
 receive an explicit failed-read outcome. Failed or incomplete reads
 continue to fail with exit code 1, including exports; they never become an empty

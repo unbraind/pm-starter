@@ -42,8 +42,8 @@ pm starter lab --operation mutate --json  # intentional exit 1, typed refusal
 Installation is setup and can write extension metadata. Laboratory invocations disable
 the starter's extension migrations, and neither the exercises nor their refusal probes
 write item documents, schema, settings, or history. SDK cache/lock files remain
-host-owned runtime state. The CLI requires an injected SDK (tested with the pinned
-2026.10.20 host); older hosts get `sdk_unavailable` and an upgrade remedy.
+host-owned runtime state. pm-cli before 2027.1.2 refuses the package. A host
+that does not inject its SDK gets `sdk_unavailable` and a remedy.
 
 The SDK example runs from an installed consumer project, without requiring Git:
 

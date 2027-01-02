@@ -1,10 +1,10 @@
 # Published pm SDK capability floor
 
-Audited main: `af1722d8414ddeb016fc8a4e8a91732c1ca04f9f`. Required API floor: **2026.8.18**.
+Audited main: `af1722d8414ddeb016fc8a4e8a91732c1ca04f9f`. Required API floor of that audit: **2026.8.18**. The floor is **2027.1.2** now, see [Verification of many histories](#verification-of-many-histories).
 
 Previous main host floor: `2026.8.15`. Previous npm peer: `>=2026.8.15`.
 
-This change raises the host and npm peer declarations to `2026.8.18`. The exact development SDK pin is `2026.10.23`; this additive baseline audit does not change it.
+That audit raised the host and npm peer declarations to `2026.8.18`, with `2026.10.23` as the development SDK. `package.json` and `manifest.json` have the current versions.
 
 ## Artifact method and limits
 
@@ -83,6 +83,15 @@ has its separately documented 2026.10.23 semantic requirement and typed refusal.
 | `PmClient.stats` | 2026.7.7 | 2026.7.6 | [index.ts:382](../index.ts#L382) |
 | `ExtensionCommandSdk.isItemNotFoundError` | 2026.7.24 | 2026.7.23 | [baselines.ts:1164](../baselines.ts#L1164) |
 
+## Verification of many histories
+
+`PmClient.verifyItemHistories` raises the floor to 2027.1.2. The demo command and the exporter verify the histories of
+all items with one call. Previously, they read and replayed each history in full.
+
+| Added API | First stable release | Previous stable release lacking it | Source uses |
+| --- | --- | --- | --- |
+| `PmClient.verifyItemHistories` | 2027.1.2 | 2027.1.1 | [index.ts:249](../index.ts#L249) |
+
 ## Tarball provenance
 
 SHA-256 of the exact packed `.tgz` bytes; package archives and extracted files are not committed.
@@ -107,5 +116,7 @@ Additional baseline audit archives:
 | 2026.7.9 | `87600f77a82d5e66c8ac05f120b435a0fb22b5fad42ae5db4540bb4ca45a01ea` |
 | 2026.7.23 | `caf1a21b0b587dc55c3509654466dd1e20383e30f2d17b47678887a15a5490af` |
 | 2026.7.24 | `ae7757c7e4b02bf5c0908a7bcfd487926912bc2f71332c68c9e1be4017d796ab` |
+| 2027.1.1 | `2ecfde5e7f75c09e5cb764325e88d5a19663a2be5509ac12f59c8222080c66ec` |
+| 2027.1.2 | `9353f5ae0610ec06737205e37d700d3a38ff4459f0eec3a445c121c342a9fb1f` |
 
 The regression in `test/sdk-floor.test.ts` resolves current runtime source symbols and requires exact agreement with the committed table. A new SDK API without an evidence row fails; adding a newer row without raising both declarations also fails. It runs with the existing test glob in the CI npm and Bun release gates.

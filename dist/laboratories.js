@@ -64,7 +64,7 @@ export async function runLaboratoryCommand(ctx) {
     }
     if (!ctx.sdk) {
         return { ok: false, exit_code: 2, code: "sdk_unavailable",
-            remediation: "Use a pm host that injects ctx.sdk (pm-cli >=2026.10.20)." };
+            remediation: "Use a pm host that injects ctx.sdk (pm-cli >=2027.1.2)." };
     }
     const receipt = await runCapabilityLaboratory(ctx.sdk.client, capability, operation);
     if (!receipt.identical || !receipt.directory.ok || !receipt.synthetic_remote.ok) {

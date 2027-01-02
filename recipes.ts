@@ -162,6 +162,6 @@ export async function runFailureFirstRecipes(host: FailureFirstHost, input: unkn
 /** Run the same public recipe API with the host-bound SDK and one CLI selector. */
 export async function runFailureFirstCommand(ctx: Pick<CommandHandlerContext, "options" | "sdk">): Promise<FailureFirstResult> {
   const input = Object.hasOwn(ctx.options, "recipe") ? { recipe: ctx.options.recipe } : {};
-  if (!ctx.sdk) return refused("sdk_unavailable", "Use a pm host that injects ctx.sdk (pm-cli >=2026.10.20).", 2);
+  if (!ctx.sdk) return refused("sdk_unavailable", "Use a pm host that injects ctx.sdk (pm-cli >=2027.1.2).", 2);
   return runFailureFirstRecipes(ctx.sdk, input);
 }
