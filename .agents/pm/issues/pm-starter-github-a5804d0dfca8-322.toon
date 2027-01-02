@@ -1,0 +1,21 @@
+id: pm-starter-github-a5804d0dfca8-322
+title: Starter demo exporter emits two JSON documents and omits the actual payload from SDK return
+description: "GH issue #322: https://github.com/unbraind/pm-starter/issues/322 · author @unbraind · created 2027-01-01T12:35:37Z · updated 2027-01-01T12:35:37Z"
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-starter#322","github_author:unbraind"
+created_at: "2027-01-01T12:35:37Z"
+updated_at: "2027-01-02T09:13:03.626Z"
+author: pm-github
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2027-01-01T12:35:37Z"
+github_link_only: false
+github_number: 322
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2027-01-01T12:35:37Z"
+github_url: "https://github.com/unbraind/pm-starter/issues/322"
+body: "### Reproduced contract defect\n\nOfficial npm `pm-starter@2027.1.1` with official `@unbrained/pm-cli@2027.1.1`, isolated synthetic tracker, one Task. `pm starter-demo export --json` exits 0 but stdout consists of an item array followed by a separate export summary object. A complete `JSON.parse(stdout)` fails with extra data. This predates the option registration changes in #321.\n\nRechecked merged main `953df8e0e25e010700948dd3b1100fca01ff982a` (exact immutable archive, frozen dependencies, build/typecheck and 7 focused tests passed), actual official Core .1 host:\n\n```sh\npm starter-demo export --compact --json\n```\n\nstdout is structurally:\n\n```text\n[{\"id\":\"demo-example\",\"title\":\"Option probe\",\"type\":\"Task\",\"status\":\"open\"}]\n{\n  \"exported\": 1,\n  \"format\": \"json\"\n}\n```\n\nThe actual SDK call `await new PmClient({pmRoot, cwd}).run('starter-demo export', {compact:true})` logs the item array to **process stdout** but returns only `{\"exported\":1,\"format\":\"json\"}`. The exported data is unavailable to a program without intercepting the global output stream. Original CLI test parses only the first line. No production tracker/provider accessed. [Prior evidence on merged #321](https://github.com/unbraind/pm-starter/pull/321#issuecomment-8280152907).\n\n### Expected / acceptance\n\nThe starter is copyable reference wiring for shared SDK and agent-first CLI. Keep read-only semantics and do not write to disk. Return the actual reusable payload through the host's structured result instead of an unconditional `console.log`; explicit `--json` must emit exactly one parseable document with both exported rows and summary (or a deliberately documented alternative that still provides the same reusable SDK data). Preserve human-oriented default/compact rendering where supported and explicit data omission semantics if bounded. Test full stdout, exit status, SDK return values and no process stdout from the SDK call, with an empty and non-empty synthetic tracker. Keep the separate PR #321 option registration fixes; this issue is not a request to revert them."
