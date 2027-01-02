@@ -4,7 +4,7 @@ Audited main: `af1722d8414ddeb016fc8a4e8a91732c1ca04f9f`. Required API floor of 
 
 Previous main host floor: `2026.8.15`. Previous npm peer: `>=2026.8.15`.
 
-This change raises the host and npm peer declarations to `2026.8.18`. The exact development SDK pin is `2026.10.23`; this additive baseline audit does not change it.
+That audit raised the host and npm peer declarations to `2026.8.18`, with `2026.10.23` as the development SDK. `package.json` and `manifest.json` have the current versions.
 
 ## Artifact method and limits
 
@@ -86,7 +86,7 @@ has its separately documented 2026.10.23 semantic requirement and typed refusal.
 ## Verification of many histories
 
 `PmClient.verifyItemHistories` raises the floor to 2027.1.2. The demo command and the exporter verify the histories of
-all items with one call, where they read and replayed each history in full before.
+all items with one call. Previously, they read and replayed each history in full.
 
 | Added API | First stable release | Previous stable release lacking it | Source uses |
 | --- | --- | --- | --- |

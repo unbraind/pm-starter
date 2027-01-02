@@ -6,14 +6,14 @@ status: closed
 priority: 2
 tags[1]: performance
 created_at: "2027-01-02T08:01:36.706Z"
-updated_at: "2027-01-02T08:01:51.683Z"
+updated_at: "2027-01-02T08:19:00.139Z"
 closed_at: "2027-01-02T08:01:51.662Z"
 completed_at: "2027-01-02T08:01:51.662Z"
 author: claude-orchestrator
 acceptance_criteria: "The demo and the exporter end within 15 CPU seconds in a tracker with 3,700 items. A damaged history still refuses the read and names the file. The inventory of SDK functions has the new one with its first version."
 resolution: "readPmItems asks the client once for all histories, and the refusal names the file and what is wrong. The minimum is pm 2027.1.2."
-expected_result: The demo ends within 15 CPU seconds.
-actual_result: 12 CPU seconds.
+expected_result: "The demo and the exporter end within 15 CPU seconds with 3,700 items. A damaged history refuses the read and names the file. The inventory has the new function with its first version."
+actual_result: 12 CPU seconds each. The refusal names history/ID.jsonl and history_chain_invalid. The inventory has verifyItemHistories with 2027.1.2.
 files[13]{path,scope}:
   docs/cancellation-safe-consumer.md,project
   docs/capability-laboratories.md,project
